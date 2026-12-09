@@ -11,6 +11,12 @@ You can still hand-edit any entry to add notes the commits don't capture.
 
 <!-- DAILY-LOG:ENTRIES -->
 
+## 2026-12-09
+
+_1 commit · Claude_
+
+- fix(sync): keep owner's U.S. sold-out decision for 7 ECO-WORTHY/SunGold SKUs
+
 ## 2026-06-29
 
 - feat(sol): rebuild 3-tier menu around in-stock heroes + generalize sizing example (#299)
