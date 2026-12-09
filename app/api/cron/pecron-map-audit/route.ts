@@ -71,11 +71,26 @@ const STOCK_AUTO_APPLY = (process.env.STOCK_AUTO_APPLY ?? 'on').toLowerCase() !=
 //     are out with us while PECRON.com shows them available).
 //     2026-11-17: TROLLEY added (owner: sold out with us; PECRON's E3000TROLLEY
 //     feed would otherwise set it back to in stock).
+//   - OWNER_LOCKED_SKUS are always locked, even when STOCK_LOCKED_SKUS is set
+//     in the environment. 2026-12-09: the ECO-WORTHY and SunGold units the owner
+//     set sold out on the U.S. store on 2026-12-08; the 2026-12-09 run set them
+//     back to in stock because the brand sites list them as available.
 // Both are still reported in the digest as "stock distinto", never applied.
+const OWNER_LOCKED_SKUS = [
+  'L03YTJUSKBJ5000W-1',
+  'SG48100M',
+  'SG48200T',
+  'SPH302480A',
+  'SPH5048P',
+  'SPH6548P',
+  'SPH8048P',
+];
 const STOCK_LOCKED_SKUS = new Set(
-  (process.env.STOCK_LOCKED_SKUS ??
-    'E1000LFP,E1500LFP,E2400LFP,E3600LFP,F1000LFP,F3000LFP,E3800LFP,E500LFP,E300LFP,F5000LFP,EP3800-48V,FP5000-48V,WB12200,TROLLEY')
-    .split(',')
+  [
+    ...(process.env.STOCK_LOCKED_SKUS ??
+      'E1000LFP,E1500LFP,E2400LFP,E3600LFP,F1000LFP,F3000LFP,E3800LFP,E500LFP,E300LFP,F5000LFP,EP3800-48V,FP5000-48V,WB12200,TROLLEY').split(','),
+    ...OWNER_LOCKED_SKUS,
+  ]
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean),
 );
