@@ -164,13 +164,15 @@
         '¿Comparas precio de generador vs solar? Te hago la cuenta gratis.',
         '¿Necesitas energía de respaldo? Te diseño la solución en 30 segundos.',
       ],
-      // Discount / offer curiosity hooks — pull the visitor into the chat to
-      // ASK about today's deal (Sol then presents the margin-safe offer server-side).
-      offers: [
-        '👀 Hay una oferta de bienvenida hoy — pregúntame cuál te toca.',
-        '💸 ¿Buscas descuento? Pregúntame qué oferta tienes hoy antes de comprar.',
-        '¿Te digo qué cupón aplica a tu equipo? Pregúntame, sin compromiso 😊',
-        'Pregúntame por las ofertas de hoy — quizá te ahorro en tu Pecron.',
+      // Value hooks — only facts the store publishes (llms.txt / checkout).
+      // Owner decision 2026-11-06: NO discounts, coupons or welcome offers, so
+      // the old "oferta de bienvenida / cupón / descuento" lines were removed
+      // (2026-12-11): they promised what Sol then had to deny.
+      value: [
+        '🚚 Envío gratis desde Florida a los 48 estados. ¿Te ayudo a elegir tu equipo?',
+        '¿Prefieres pagarlo a meses? En el checkout puedes dividirlo con Affirm. Pregúntame cuál te alcanza.',
+        'Distribuidor autorizado PECRON, con garantía gestionada en EE.UU. ¿Te ayudo a elegir?',
+        'Precio oficial de la marca, sin sobreprecio. Dime qué quieres mantener encendido y te digo cuál.',
       ],
       // "Ayúdame a elegir" / sizing (idea de Ed) — mata la parálisis de elección
       // e invita una pregunta concreta para que Sol dimensione el equipo correcto.
@@ -183,13 +185,6 @@
       trust: [
         'Compra con confianza: pregúntame por la garantía, devoluciones y protección al comprador. 🛡️',
         '¿Primera compra con nosotros? Te explico la garantía y cómo te protege tu pago.',
-      ],
-      // "Descuento secreto" — gancho de curiosidad estilo buen vendedor (idea de
-      // Ed). El descuento real aparece en el carrito SI hay uno disponible hoy,
-      // así que es verdad; crea intriga e invita a escribir / agregar al carrito.
-      secret: [
-        '🤫 Un secreto entre nosotros: agrega tu equipo al carrito y, si hay un descuento disponible hoy, lo verás aplicado. ¿Te digo cuál te conviene?',
-        'Psst… 🤫 hay un precio que no sale a la vista. Pregúntame por el descuento de hoy antes de comprar.',
       ],
     },
     en: {
@@ -213,12 +208,12 @@
         'Comparing generator vs solar cost? I\'ll do the math, free.',
         'Need backup power? I\'ll design the solution in 30 seconds.',
       ],
-      // Discount / offer curiosity hooks (see ES note above).
-      offers: [
-        '👀 There\'s a welcome offer today — ask me which one you get.',
-        '💸 Looking for a discount? Ask me what deal you\'ve got before you buy.',
-        'Want to know which coupon fits your station? Just ask — no pressure 😊',
-        'Ask me about today\'s offers — I might save you money on your Pecron.',
+      // Value hooks (see ES note: no discounts, coupons or welcome offers).
+      value: [
+        '🚚 Free shipping from Florida to the lower 48. Want help picking your unit?',
+        'Rather pay monthly? At checkout you can split it with Affirm. Ask me which unit fits.',
+        'Authorized PECRON dealer, with the warranty handled in the U.S. Want help choosing?',
+        'Official brand price, no markup. Tell me what you need to keep running and I\'ll tell you which one.',
       ],
       // "Help me choose" / sizing (see ES note).
       help: [
@@ -230,11 +225,6 @@
       trust: [
         'Buy with confidence — ask me about warranty, returns & buyer protection. 🛡️',
         'First time with us? Ask me about the warranty and how your payment is protected.',
-      ],
-      // "Secret discount" intrigue (see ES note).
-      secret: [
-        '🤫 A little secret: add your station to the cart and, if there\'s a discount available today, you\'ll see it applied. Want me to tell you which one fits?',
-        'Psst… 🤫 there\'s a price you won\'t see up front. Ask me about today\'s discount before you buy.',
       ],
     },
   };
@@ -268,14 +258,13 @@
     var lang = detectLanguage();
     var pack = TEASER_COPY[lang] || TEASER_COPY.es;
     var audience = detectAudience();
-    // Conversion-INTENT buckets (offers / help-me-choose / trust) each pull the
+    // Conversion-INTENT buckets (value / help-me-choose / trust) each pull the
     // visitor into a concrete question. Lead with one of them ~70% of the time;
     // the rest of the time use the audience-tailored hook (still names their case).
     var intent = [];
-    if (pack.offers && pack.offers.length) intent.push(pack.offers);
+    if (pack.value && pack.value.length) intent.push(pack.value);
     if (pack.help && pack.help.length) intent.push(pack.help);
     if (pack.trust && pack.trust.length) intent.push(pack.trust);
-    if (pack.secret && pack.secret.length) intent.push(pack.secret);
     var aud = pack[audience] || pack.generic || TEASER_COPY.es.generic;
     var bucket = (intent.length && (!aud || Math.random() < 0.7))
       ? intent[Math.floor(Math.random() * intent.length)]
