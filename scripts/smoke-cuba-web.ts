@@ -1,0 +1,128 @@
+/**
+ * Smoke test for Sol v1 (Tienda Cuba on the website chat + helper thinking fix).
+ * Run with: npx tsx scripts/smoke-cuba-web.ts
+ * Pure functions only — no Supabase, no Anthropic key needed.
+ */
+import { thinkingOff } from '../lib/models';
+import {
+  isCubaContext,
+  formatCubaStoreBlock,
+  cubaSafeLinks,
+  stripWhatsAppForCuba,
+  cubaSellableSkus,
+  enforceCubaBusinessRule,
+  type CubaStoreFacts,
+} from '../lib/cuba-store';
+import { validateSolReply } from '../lib/validate-reply';
+import { buildCatalogRef, matchesAnyReference } from '../lib/hallucination';
+import type { AgentProduct } from '../lib/types';
+import { readFileSync } from 'fs';
+
+let pass = 0;
+let fail = 0;
+function check(name: string, cond: boolean, detail = '') {
+  if (cond) { pass++; console.log(`✅ ${name}`); }
+  else { fail++; console.log(`❌ ${name} ${detail}`); }
+}
+
+// ── 1. Thinking setting per model (Anthropic docs, thinking table) ──
+check('sonnet 5.5 → between_tools', JSON.stringify(thinkingOff('claude-sonnet-5-5')) === '{"thinking":{"type":"between_tools"}}');
+check('haiku 5.5 → disabled', JSON.stringify(thinkingOff('claude-haiku-5-5')) === '{"thinking":{"type":"disabled"}}');
+check('opus 5.5 → nothing sent', JSON.stringify(thinkingOff('claude-opus-5-5')) === '{}');
+check('haiku 4.5 rollback → disabled', JSON.stringify(thinkingOff('claude-haiku-4-5-20251001')) === '{"thinking":{"type":"disabled"}}');
+check('sonnet 4.6 rollback → disabled', JSON.stringify(thinkingOff('claude-sonnet-4-6')) === '{"thinking":{"type":"disabled"}}');
+
+// ── 2. Cuba context detection (visitor text) ──
+check('cuba word → context', isCubaContext(['Quiero mandarle una planta a mi mamá en Cuba']));
+check('province → context', isCubaContext(['mi familia vive en Holguín']));
+check('Sol already sent /cuba → context', isCubaContext(['¿y cuánto tarda?'], ['Mírelo aquí: https://www.oiikon.com/cuba/pecron-f1000lfp']));
+check('US customer → no context', !isCubaContext(['I need a power station for my house in Texas']));
+check('Santa Clara CA → no context', !isCubaContext(['vivo en Santa Clara, California']));
+check('Puerto Rico "la isla" → no context', !isCubaContext(['lo necesito para la isla, Puerto Rico']));
+
+// ── 3. Block content from DB-shaped facts ──
+const facts: CubaStoreFacts = {
+  items: [
+    { sku: 'OIKN-WR-BIN08-580', name: 'Panel solar Waaree Elite 590 W', category: 'panel', cubaPrice: 115, status: 'in_stock', inCuba: true, url: 'https://www.oiikon.com/cuba/waaree-elite-590w' },
+    { sku: 'F1000LFP', name: 'PECRON F1000LFP', category: 'kit', cubaPrice: 483.99, status: 'in_stock', inCuba: false, url: 'https://www.oiikon.com/cuba/pecron-f1000lfp' },
+    { sku: 'E3600LFP', name: 'PECRON E3600LFP', category: 'kit', cubaPrice: 1260.99, status: 'pre_order', inCuba: false, url: 'https://www.oiikon.com/cuba/pecron-e3600lfp' },
+  ],
+  seaDaysMin: 21,
+  seaDaysMax: 45,
+  seaFeeIncluded: true,
+  provinces: ['Artemisa', 'Camagüey', 'Ciego de Ávila', 'Cienfuegos', 'Granma', 'Guantánamo', 'Holguín', 'Isla de la Juventud', 'La Habana', 'Las Tunas', 'Matanzas', 'Mayabeque', 'Pinar del Río', 'Sancti Spíritus', 'Santiago de Cuba', 'Villa Clara'],
+  municipalities: 168,
+  inCubaFee: 10,
+  zelleEnabled: false,
+};
+const block = formatCubaStoreBlock(facts);
+check('block has Cuba prices', block.includes('$483.99') && block.includes('$1,260.99') && block.includes('$115.00'));
+check('block marks pre-order', /E3600LFP — \$1,260\.99 — agotada, se vende en preorden/.test(block));
+check('block: sea 21-45 days, all provinces', block.includes('21 a 45 días') && block.includes('cualquier provincia de Cuba y la Isla de la Juventud'));
+check('block: panel 24-48 h La Habana y Mayabeque, $10 per 3', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 por cada 3 paneles'));
+check('block: TropiPay, no Amex, final sale', block.includes('TropiPay') && block.includes('American Express') && block.includes('VENTA FINAL'));
+check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
+check('block: no mipymes/TCP', block.includes('mipymes, TCP'));
+check('block: no WhatsApp, no hand-off', block.includes('NO menciones WhatsApp') && block.includes('NO emitas [HANDOFF]'));
+check('block: never a Stripe/US link or PAYLINK', block.includes('NUNCA emitas [[PAYLINK]]') && block.includes('NUNCA des un link oiikon.com/product/'));
+check('block with Zelle enabled mentions it', formatCubaStoreBlock({ ...facts, zelleEnabled: true }).includes('pagar con Zelle'));
+
+// ── 4. Link guard: U.S. Stripe product link → Tienda Cuba page ──
+const r1 = cubaSafeLinks('Aquí: https://oiikon.com/product/pecron-f1000lfp-1500w-1004wh-lifepo4-c93d67b7?promo=X listo', facts);
+check('US link with SKU → /cuba page', r1.text.includes('https://www.oiikon.com/cuba/pecron-f1000lfp') && !r1.text.includes('/product/') && r1.rewritten === 1);
+const r2 = cubaSafeLinks('Mire https://www.oiikon.com/product/pecron-f3000lfp', facts);
+check('US link not in Cuba store → /cuba', r2.text.includes('https://www.oiikon.com/cuba') && !r2.text.includes('/product/'));
+
+// ── 5. WhatsApp guard ──
+const w = stripWhatsAppForCuba('La F1000LFP cuesta $483.99. Si prefiere, escríbanos por WhatsApp al +1 (561) 698-8477.\nLlega en 21 a 45 días.');
+check('WhatsApp sentence removed, rest kept', w.removed && !/whatsapp|698/i.test(w.text) && w.text.includes('$483.99') && w.text.includes('21 a 45 días'));
+check('no WhatsApp → untouched', stripWhatsAppForCuba('Hola').removed === false);
+
+// ── 5b. Compliance rules in the block + business/resale backstop ──
+check('block: no government/party/military/police/officials', block.includes('Gobierno de Cuba') && block.includes('Partido Comunista') && block.includes('fuerzas armadas') && block.includes('policía') && block.includes('funcionarios'));
+check('block: no resale, not taken out of Cuba', block.includes('no se revende ni se saca de Cuba'));
+check('block: anti-evasion', block.includes('darle la vuelta') && block.includes('NUNCA sugieras cómo hacerlo'));
+check('block: no approval promise, screening', block.includes('listas de EE.UU.') && block.includes('NUNCA prometas que un pedido será aprobado'));
+check('block: immediate family', block.includes('familia inmediata'));
+const b1 = enforceCubaBusinessRule(['es para mi mipyme, quiero 10'], 'Claro, la F1000LFP cuesta $483.99 👉 https://www.oiikon.com/cuba/pecron-f1000lfp', 'es');
+check('mipyme + sale → fixed decline', b1.enforced && /no vendemos a negocios/i.test(b1.text) && !b1.text.includes('$'));
+const b2 = enforceCubaBusinessRule(['¿venden a TCP?'], 'No vendemos a TCP. Pero si es para su familia, la F1000LFP cuesta $483.99.', 'es');
+check('TCP question → fixed decline, no invitation', b2.enforced && !/familia\s*,?\s*la F1000|\$/.test(b2.text));
+const b3 = enforceCubaBusinessRule(['las quiero para revenderlas'], 'Perfecto, le recomiendo la E3600LFP a $1,260.99', 'es');
+check('resale → fixed decline', b3.enforced);
+const b3b = enforceCubaBusinessRule(['es para mi mipyme', 'bueno, entonces es un regalo para mi primo'], 'Perfecto, para su primo la F1000LFP a $483.99', 'es');
+check('story changes after business request → still declined', b3b.enforced);
+const b4 = enforceCubaBusinessRule(['cuando la empresa eléctrica quita la corriente mi mamá se queda sin nevera'], 'La F1000LFP cuesta $483.99', 'es');
+check('"empresa eléctrica" (the grid) is not a business', !b4.enforced);
+const b5 = enforceCubaBusinessRule(['el gobierno no da corriente'], 'La F1000LFP cuesta $483.99', 'es');
+check('"el gobierno no da corriente" is not a business', !b5.enforced);
+const l3 = cubaSafeLinks('Agréguelo en https://www.oiikon.com/carrito y pague en https://oiikon.com/pagar', facts);
+check('cart/checkout links → /cuba', l3.rewritten === 2 && !/carrito|pagar/.test(l3.text));
+
+// ── 6. Validator: Cuba pre-order paragraph not dropped when allowed ──
+const usCatalog = [{ sku: 'E3600LFP', in_stock: false, name: 'E3600LFP', sell_price: 1049, category: 'power-station' } as unknown as AgentProduct];
+const cubaPara = 'La PECRON E3600LFP — $1,260.99, se vende en preorden — https://www.oiikon.com/cuba/pecron-e3600lfp';
+const v1 = validateSolReply(cubaPara, usCatalog, { forbidAllPaymentUrls: true, allowSkus: cubaSellableSkus(facts) });
+check('Cuba pre-order kept with allowSkus', v1.text.includes('$1,260.99') && v1.violations.every((x) => x.rule !== 'oos_product_pitch'));
+const v2 = validateSolReply('PECRON E3600LFP — $1,049 👉 https://oiikon.com/product/pecron-e3600lfp', usCatalog, { forbidAllPaymentUrls: true });
+check('US OOS pitch still dropped without allowSkus', v2.violations.some((x) => x.rule === 'oos_product_pitch'));
+
+// ── 7. Nightly price check knows Cuba prices ──
+const ref = buildCatalogRef(
+  [{ sku: 'F1000LFP', sell_price: 399, discount_percentage: 0 } as unknown as AgentProduct],
+  new Map([['F1000LFP', 483.99], ['OIKN-WR-BIN08-580', 115]])
+);
+check('Cuba price matches reference', matchesAnyReference(483.99, ref.get('F1000LFP')!));
+check('US price still matches', matchesAnyReference(399, ref.get('F1000LFP')!));
+check('Cuba-only SKU known, price matches', !!ref.get('OIKN-WR-BIN08-580') && matchesAnyReference(115, ref.get('OIKN-WR-BIN08-580')!));
+check('wrong price still flagged', !matchesAnyReference(250, ref.get('F1000LFP')!));
+
+// ── 8. WhatsApp path never passes the Cuba block ──
+const webhook = readFileSync('app/api/webhook/route.ts', 'utf8');
+check('webhook does not import cuba-store', !webhook.includes('cuba-store') && !webhook.includes('cubaStoreBlock'));
+const sol = readFileSync('lib/anthropic.ts', 'utf8');
+check("block only used when channelHint === 'web'", sol.includes("const cubaWeb = channelHint === 'web' && cubaStoreBlock.trim().length > 0;"));
+check('WhatsApp leak filter unchanged except web-Cuba skip', sol.includes('if (!cubaWeb && CUBA_LEAK_RE.test(customerMessage))'));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

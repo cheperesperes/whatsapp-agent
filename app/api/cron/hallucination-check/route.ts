@@ -9,6 +9,7 @@ import {
   extractSkuCandidates,
   matchesAnyReference,
 } from '@/lib/hallucination';
+import { loadCubaPricesBySku } from '@/lib/cuba-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -178,7 +179,7 @@ export async function GET(req: NextRequest) {
       { status: 500 }
     );
   }
-  const catalogRef = buildCatalogRef(catalog);
+  const catalogRef = buildCatalogRef(catalog, await loadCubaPricesBySku());
 
   // ── Scan ────────────────────────────────────────────────────────────────
   const flags: Flag[] = [];

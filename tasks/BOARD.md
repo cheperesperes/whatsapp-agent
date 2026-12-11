@@ -14,6 +14,8 @@ day-to-day tracker that points at those when needed.
 ## 🟡 Backlog (next up)
 
 <!-- Add new tasks here. Most important at the top. -->
+- [ ] Cuba store pages still send buyers to WhatsApp — the 8 question pages have a "Pregúntanos por WhatsApp" button and the /cuba pages show +1 561-698-8477 and say "escríbenos por WhatsApp" when an order fails. WhatsApp Sol stays USA-only (owner, 2026-12-11: "Website only no WhatsApp for Cuba"), and the /cuba pages don't load the website chat widget. Owner to choose what those buttons do. (owner)
+- [ ] Sol hand-off that doesn't drop the sale + one fixed reply for suppliers — waiting on owner answers: who answers hand-offs, is a 15-minute operator reminder OK, which email suppliers get. Real case: 2026-12-05 WhatsApp buyer ready to pay with Google Pay, chat escalated, no reply since. (owner)
 - [ ] GCLID/FBCLID attribution system — Meta CAPI + Google Ads offline conversions. Full spec in CLAUDE_CODE_PROMPTS.md → TASK 2. Prereq: 10+ "venta ganada" marked first.
 - [ ] Live Google Ads API spend sync — needs developer token + OAuth. Until then, spend is logged manually in the Negocio board (ad_spend table).
 
@@ -21,10 +23,12 @@ day-to-day tracker that points at those when needed.
 
 <!-- Move a card here when you start it. Try to keep this short. -->
 - [x] Set up daily task organization — board + daily log + summary script (this change).
+- [ ] Sol v1 — helper model calls fixed (Haiku 5.5 rejected the thinking setting — error in Vercel logs 2026-11-19; lead scores and KB suggestions last written 2026-10-27: classifier, lead scoring, customer facts, KB suggestions); Apple Pay / Google Pay checkout answer in the prompt; Tienda Cuba answers on the WEBSITE CHAT ONLY for buyers outside Cuba (owner 2026-12-11: "Allow sol To answer Cuba also" · "Diaspora outside Cuba" · "Website only no WhatsApp for Cuba"). WhatsApp unchanged. PR open, not merged. (owner)
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-11 — Website (oiikon.com, outside this repo): Cuba store search steps 2–4 live. 8 new question pages under /cuba (preguntas-frecuentes + 7: how to send, delivery time, which PECRON station, which solar panel, how to pay, what the recipient needs, who can buy), shared stylesheet cuba/preguntas.css, footer link to the questions on the 7 existing Cuba pages, llms.txt Cuba section rebuilt from the database, sitemap-cuba.xml now 15 URLs. 19/19 files and 15/15 addresses checked byte for byte live; admin pages and robots.txt unchanged. IndexNow: 15 addresses sent with the owner's OK, answer 202 Accepted.
 - 2026-12-11 — Website (oiikon.com, outside this repo): Cuba store search step 1 live on its 7 pages (/cuba, Waaree panel, PECRON F1000LFP, E1000LFP, E1500LFP, E2400LFP, E3600LFP): new search descriptions that name "La Tienda Cuba de Oiikon (oiikon.com)", the price, delivery area and time; a link to llms.txt for AI assistants; structured data (product list on /cuba, breadcrumb on each product page). Published through the hPanel File Manager editor; all 7 pages checked byte for byte after publishing; admin pages, robots.txt, the Cuba sitemap and llms.txt unchanged. Next (needs the owner's OK): rebuild the Cuba section of llms.txt from the database, IndexNow, question pages.
 - 2026-12-10 — Lock check after the 10:15 UTC brand stock run: the 7 locked SKUs were reported as "stock distinto" and not applied; store and Sol both still sold out; 0 orders. Website: Cuba store sitemap (sitemap-cuba.xml) sent to Google Search Console (Success, 7 pages) and Bing (Processing), indexing requested for the 7 Cuba pages on both.
 - 2026-12-09 — Sol catalog matched to the store: /api/cron/sync-inventory had stopped writing since 2026-11-07 because the owner's sold-out and pre-order changes flipped 26 of 54 rows (48%), above its 30% guard (INVENTORY_SYNC_MAX_FLIP_PCT). With the owner's OK the same 26 values were written by hand to agent_product_catalog (in_stock false, stock_quantity 0; inventory_sync_log source `owner-approved-2026-12-09`); the sync now finds 0 changes and runs normally. Sol stops offering pay links for sold-out and pre-order items.

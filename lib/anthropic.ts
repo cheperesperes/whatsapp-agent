@@ -1,4 +1,4 @@
-import { THINKING_OFF } from './models';
+import { thinkingOff } from './models';
 import { textOf } from './anthropic-text';
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'fs';
@@ -72,9 +72,14 @@ export async function generateSolResponse(
   // (lib/learning.ts). Mid-prompt placement on purpose: it shapes style and
   // salesmanship but must never override the tail hard rules (language lock,
   // pay-link flow, dynamic directives).
-  learnedBehaviors = ''
+  learnedBehaviors = '',
+  // Tienda Cuba facts (lib/cuba-store.ts). WEBSITE CHAT ONLY — owner decision
+  // 2026-12-11 ("Website only no WhatsApp for Cuba"). Ignored on WhatsApp even
+  // if a caller passes it, so the WhatsApp Cuba filter below can never relax.
+  cubaStoreBlock = ''
 ): Promise<SolResponse> {
   const basePrompt = getAgentPrompt();
+  const cubaWeb = channelHint === 'web' && cubaStoreBlock.trim().length > 0;
 
   // The language lock and first-contact directive land LAST, after FECHA,
   // so they're the final instructions the model reads before generating.
@@ -160,7 +165,7 @@ ${customerProfilePrompt}
 ${competitorComparisons}
 ${learnedBehaviors ? `\n${learnedBehaviors}\n` : ''}${intentHint ? `\n${intentHint}\n` : ''}
 FECHA ACTUAL: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${payLinkBlock}\n${channelBlock}\n${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
+${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${payLinkBlock}\n${channelBlock}\n${cubaWeb ? `${cubaStoreBlock}\n` : ''}${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
 
   // ── Prompt caching ──────────────────────────────────────────────────────
   // Cache the big STABLE prefix (base prompt + catalog + KB) — identical across
@@ -189,7 +194,7 @@ ${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${first
 
   const response = await client.messages.create(
     {
-      ...THINKING_OFF,
+      ...thinkingOff(MODEL),
       model: MODEL,
       max_tokens: MAX_TOKENS,
       system: systemParam,
@@ -250,7 +255,10 @@ ${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${first
   // Diacritics optional (á→a) to match un-accented model output.
   const CUBA_LEAK_RE =
     /\b(cuba|cubano|cubana|cubanos|cubanas|la\s+isla|(la\s+)?habana|holgu[ií]n|camag[üu]ey|matanzas|cienfuegos|guant[aá]namo|santa\s+clara|pinar\s+del\s+r[ií]o|provincia\s+de)\b/i;
-  if (CUBA_LEAK_RE.test(customerMessage)) {
+  // On WhatsApp (and on web chats with no Tienda Cuba block) the filter is
+  // unchanged. It is skipped ONLY on the website chat when the visitor brought
+  // up Cuba and the Tienda Cuba block was given (owner decision 2026-12-11).
+  if (!cubaWeb && CUBA_LEAK_RE.test(customerMessage)) {
     console.warn('[sol] cuba leak detected in reply, replacing with USA-only template. Original (truncated):', customerMessage.slice(0, 200));
     const looksEnglish = /\b(I|the|you|your|we|ship|address|states|please)\b/i.test(customerMessage);
     customerMessage = looksEnglish
@@ -461,7 +469,7 @@ Devuelve SOLO el JSON, sin markdown, sin explicación.`;
   try {
     const response = await client.messages.create(
       {
-      ...THINKING_OFF,
+      ...thinkingOff(EXTRACT_MODEL),
         model: EXTRACT_MODEL,
         max_tokens: 500,
         messages: [{ role: 'user', content: prompt }],
@@ -645,7 +653,7 @@ Devuelve SOLO el JSON, sin markdown, sin explicación.`;
   try {
     const response = await client.messages.create(
       {
-      ...THINKING_OFF,
+      ...thinkingOff(EXTRACT_MODEL),
         model: EXTRACT_MODEL,
         max_tokens: 1200,
         messages: [{ role: 'user', content: prompt }],
@@ -804,7 +812,7 @@ Devuelve SOLO el JSON. Sin markdown. Sin explicación.`;
   try {
     const response = await client.messages.create(
       {
-      ...THINKING_OFF,
+      ...thinkingOff(EXTRACT_MODEL),
         model: EXTRACT_MODEL,
         max_tokens: 250,
         messages: [{ role: 'user', content: prompt }],
@@ -860,7 +868,7 @@ Devuelve SOLO el JSON, sin markdown, sin explicación.`;
   try {
     const response = await client.messages.create(
       {
-      ...THINKING_OFF,
+      ...thinkingOff(EXTRACT_MODEL),
         model: EXTRACT_MODEL,
         max_tokens: 800,
         messages: [{ role: 'user', content: prompt }],

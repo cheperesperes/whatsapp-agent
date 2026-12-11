@@ -1,4 +1,4 @@
-import { THINKING_OFF } from './models';
+import { thinkingOff } from './models';
 import { textOf } from './anthropic-text';
 import Anthropic from '@anthropic-ai/sdk';
 import type { Message } from './types';
@@ -174,7 +174,7 @@ Devuelve SOLO el JSON. Sin markdown. Sin explicación.`;
   try {
     const response = await client.messages.create(
       {
-      ...THINKING_OFF,
+      ...thinkingOff(CLASSIFIER_MODEL),
         model: CLASSIFIER_MODEL,
         max_tokens: CLASSIFIER_MAX_TOKENS,
         messages: [{ role: 'user', content: prompt }],

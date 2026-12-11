@@ -1,4 +1,4 @@
-import { THINKING_OFF } from './models';
+import { thinkingOff } from './models';
 import { textOf } from './anthropic-text';
 import Anthropic from '@anthropic-ai/sdk';
 import { createServiceClient } from './supabase';
@@ -80,7 +80,7 @@ export async function extractCompetitorMention(
   const anthropic = new Anthropic();
 
   const res = await anthropic.messages.create({
-      ...THINKING_OFF,
+      ...thinkingOff(HELPER_MODEL),
     model: HELPER_MODEL,
     max_tokens: 300,
     messages: [
