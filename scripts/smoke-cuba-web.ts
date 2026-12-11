@@ -77,6 +77,11 @@ check('US link not in Cuba store → /cuba', r2.text.includes('https://www.oiiko
 const w = stripWhatsAppForCuba('La F1000LFP cuesta $483.99. Si prefiere, escríbanos por WhatsApp al +1 (561) 698-8477.\nLlega en 21 a 45 días.');
 check('WhatsApp sentence removed, rest kept', w.removed && !/whatsapp|698/i.test(w.text) && w.text.includes('$483.99') && w.text.includes('21 a 45 días'));
 check('no WhatsApp → untouched', stripWhatsAppForCuba('Hola').removed === false);
+check('WhatsApp removed → info@ contact added', w.text.includes('info@oiikon.com'));
+const blockPage = formatCubaStoreBlock(facts, { onCubaPage: true });
+check('Cuba-page block assumes Tienda Cuba questions', blockPage.includes('DESDE UNA PÁGINA DE LA TIENDA CUBA') && blockPage.includes('aunque no diga'));
+check('mention-only block keeps the narrow rule', block.includes('Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba'));
+check('no WhatsApp hand-off text when the Cuba block is on', readFileSync('lib/anthropic.ts', 'utf8').includes('no hay hand-off en temas de la Tienda Cuba'));
 
 // ── 5b. Compliance rules in the block + business/resale backstop ──
 check('block: no government/party/military/police/officials', block.includes('Gobierno de Cuba') && block.includes('Partido Comunista') && block.includes('fuerzas armadas') && block.includes('policía') && block.includes('funcionarios'));

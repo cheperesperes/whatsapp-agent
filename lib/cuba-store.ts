@@ -161,7 +161,7 @@ function money(n: number): string {
 
 /** The prompt block (Spanish, like the base prompt; the language lock still
  * sets the reply language). Only lib/anthropic.ts injects it, only on 'web'. */
-export function formatCubaStoreBlock(f: CubaStoreFacts): string {
+export function formatCubaStoreBlock(f: CubaStoreFacts, opts: { onCubaPage?: boolean } = {}): string {
   const productLines = f.items
     .map((it) => {
       const st = it.status === 'pre_order' ? 'agotada, se vende en preorden' : 'disponible';
@@ -196,7 +196,9 @@ export function formatCubaStoreBlock(f: CubaStoreFacts): string {
 
   return `
 === TIENDA CUBA — SOLO CHAT WEB (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
-Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque. Responde SOLO con los datos de este bloque — nada de memoria.
+${opts.onCubaPage
+    ? 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) DESDE UNA PÁGINA DE LA TIENDA CUBA (oiikon.com/cuba). Da por hecho que pregunta por la Tienda Cuba —comprar desde fuera de Cuba para alguien que vive en Cuba— aunque no diga "Cuba": "¿cuánto tarda?", "¿cómo pago?", "¿qué me recomienda?" se responden con este bloque. Solo si dice claramente que el equipo es para su propia casa en EE.UU., usa la tienda normal de EE.UU.'
+    : 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'} Responde SOLO con los datos de este bloque — nada de memoria.
 
 QUIÉN PUEDE COMPRAR: una persona de 18 años o más, con dirección en EE.UU. y licencia de conducir, pasaporte o ID estatal. Compra para una persona que vive en Cuba (una persona, no un negocio ni una entidad), para su uso personal o el de su familia inmediata. Si quien escribe está en Cuba: dile con cariño que la compra la hace un familiar o amigo con dirección en EE.UU., en oiikon.com/cuba.
 
@@ -256,7 +258,7 @@ export function cubaSafeLinks(reply: string, facts: CubaStoreFacts | null): { te
  * conversation to WhatsApp or a phone number. Returns the cleaned text and
  * whether anything was removed. If nothing is left, the caller gets ''.
  */
-export function stripWhatsAppForCuba(reply: string): { text: string; removed: boolean } {
+export function stripWhatsAppForCuba(reply: string, lang: 'es' | 'en' = 'es'): { text: string; removed: boolean } {
   const RE = /whats\s?app|wa\.me|\b561[\s.)-]*698[\s.-]*8477\b|\b698[\s.-]*8477\b/i;
   if (!RE.test(reply)) return { text: reply, removed: false };
   const kept = reply
@@ -273,7 +275,14 @@ export function stripWhatsAppForCuba(reply: string): { text: string; removed: bo
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return { text: kept, removed: true };
+  // Something about contacting a person was removed: give the Cuba contact
+  // that IS allowed, so the reply doesn't end on a dangling promise.
+  const contact =
+    lang === 'en'
+      ? 'To reach a person on our team about the Tienda Cuba, write to info@oiikon.com.'
+      : 'Para hablar con una persona del equipo sobre la Tienda Cuba, escríbanos a info@oiikon.com.';
+  const text = /info@oiikon\.com/i.test(kept) ? kept : `${kept}${kept ? '\n\n' : ''}${contact}`;
+  return { text, removed: true };
 }
 
 /** SKUs the Tienda Cuba sells right now (in stock or pre-order) — the reply

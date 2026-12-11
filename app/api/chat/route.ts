@@ -285,7 +285,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       await storeMessage(conversation.id, 'assistant', unavailable, false);
       return jsonWithCors(request, { reply: unavailable, images: [], handoff: null });
     }
-    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts) : '';
+    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { onCubaPage }) : '';
     const cubaActive = cubaStoreBlock.length > 0;
 
     const { message: aiMessage, handoffReason: rawHandoffReason, metrics: solMetrics } = await generateSolResponse(
@@ -318,7 +318,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (cubaActive) {
       const links = cubaSafeLinks(rawCleanText, cubaFacts);
       if (links.rewritten > 0) console.warn(`[chat][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
-      const wa = stripWhatsAppForCuba(links.text);
+      const wa = stripWhatsAppForCuba(links.text, detectedLang === 'en' ? 'en' : 'es');
       if (wa.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed WhatsApp/phone mention`);
       rawCleanText = wa.text;
       if (!rawCleanText.trim()) {
