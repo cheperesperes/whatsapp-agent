@@ -20,6 +20,7 @@ _No commits · hand entry_
 - Open for the owner: Sol is USA-only and refuses Cuba topics, but the Cuba store pages send WhatsApp questions to Sol's number.
 - Owner decided: Sol answers Tienda Cuba questions on the website chat only, for buyers outside Cuba; WhatsApp stays USA-only.
 - Sol v1 PR opened (not merged): helper model thinking setting fixed per model; Apple Pay / Google Pay answer; Tienda Cuba facts from the database on the website chat with link, WhatsApp and hand-off guards; nightly price check knows Cuba prices. Smoke test scripts/smoke-cuba-web.ts 34/34.
+- Sol v1 merged (#368) and live on production; compliance rules added after the owner's "Make sure sol reply and compliance"; preview test 11 messages / 9 chats + 1 production check, all correct.
 
 ## 2026-12-10
 
