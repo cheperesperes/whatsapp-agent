@@ -190,7 +190,7 @@ export function formatCubaStoreBlock(f: CubaStoreFacts): string {
       ? `entrega a domicilio ${money(f.inCubaFee)} por cada 3 paneles (otros productos: ${money(f.inCubaFee)} por unidad)`
       : 'el costo de entrega se ve en el checkout';
     deliveryLines.push(
-      `• ${near.map((i) => i.name).join(', ')}: ya está en Cuba; llega en ${IN_CUBA_DELIVERY_TIME}, solo en ${IN_CUBA_PROVINCES.join(' y ')}; ${feeTxt}.`
+      `• ${near.map((i) => i.name).join(', ')}: ya está en Cuba; llega en ${IN_CUBA_DELIVERY_TIME}, solo en ${IN_CUBA_PROVINCES.join(' y ')} (todos sus municipios); ${feeTxt}. A otras provincias NO se entrega: dilo así de claro.`
     );
   }
 
