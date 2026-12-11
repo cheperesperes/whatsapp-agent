@@ -16,6 +16,8 @@ You can still hand-edit any entry to add notes the commits don't capture.
 _No commits · hand entry_
 
 - Website (oiikon.com, not this repo): Cuba store search step 1 live on 7 pages — new search descriptions, llms.txt link, structured data. Checked byte for byte after publishing.
+- Website: Cuba store steps 2–4 live — 8 question pages, llms.txt Cuba section from the database, sitemap with 15 pages, footer link; IndexNow sent (202 Accepted).
+- Open for the owner: Sol is USA-only and refuses Cuba topics, but the Cuba store pages send WhatsApp questions to Sol's number.
 
 ## 2026-12-10
 
