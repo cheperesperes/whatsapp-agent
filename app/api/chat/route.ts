@@ -110,6 +110,9 @@ interface ChatRequest {
   message: string;
   displayName?: string | null;
   browserLang?: string | null; // visitor's browser/page language tag, e.g. "pt-BR"
+  // Page the widget is on. Only 'cuba' is recognized: the Tienda Cuba pages
+  // (oiikon.com/cuba…) — the visitor may ask "¿cuánto tarda?" without naming Cuba.
+  pageContext?: string | null;
 }
 
 interface ChatImage {
@@ -262,18 +265,39 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // If the visitor talked about Cuba, give Sol the Tienda Cuba facts so it
     // answers for a buyer outside Cuba and sends them to oiikon.com/cuba.
     // WhatsApp never gets this (see app/api/webhook — it doesn't pass it).
-    const cubaContext = isCubaContext(
-      [...historyWithoutLast.filter((m) => m.role === 'user').map((m) => m.content), message],
-      historyWithoutLast.filter((m) => m.role === 'assistant').map((m) => m.content)
-    );
+    const onCubaPage = body.pageContext === 'cuba';
+    const cubaContext =
+      onCubaPage ||
+      isCubaContext(
+        [...historyWithoutLast.filter((m) => m.role === 'user').map((m) => m.content), message],
+        historyWithoutLast.filter((m) => m.role === 'assistant').map((m) => m.content)
+      );
     let cubaFacts: CubaStoreFacts | null = null;
     if (cubaContext) cubaFacts = await loadCubaStoreFacts();
-    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts) : '';
+    // On a Tienda Cuba page, never fall back to the USA-only answer: if the
+    // store facts can't be loaded, point to the questions page and email.
+    if (onCubaPage && !cubaFacts) {
+      const unavailable =
+        detectedLang === 'en'
+          ? `I can't load the Tienda Cuba details right now 🙏 You'll find the answers here: ${CUBA_FAQ_URL} — or write to info@oiikon.com.`
+          : `Ahora mismo no puedo cargar los datos de la Tienda Cuba 🙏 Aquí tiene las respuestas: ${CUBA_FAQ_URL} — o escríbanos a info@oiikon.com.`;
+      console.warn(`[chat][cuba] conv=${conversation.id} Cuba page but store facts unavailable — fixed reply`);
+      await storeMessage(conversation.id, 'assistant', unavailable, false);
+      return jsonWithCors(request, { reply: unavailable, images: [], handoff: null });
+    }
+    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { onCubaPage }) : '';
     const cubaActive = cubaStoreBlock.length > 0;
+
+    // On a Tienda Cuba page the visitor often doesn't say "Cuba" ("¿cómo
+    // pago?"). Tell the model where they are in the turn itself — the most
+    // reliable place — without changing what is stored as their message.
+    const modelMessage = onCubaPage
+      ? `[Contexto: el visitante escribe desde una página de la Tienda Cuba (oiikon.com/cuba).]\n${message}`
+      : message;
 
     const { message: aiMessage, handoffReason: rawHandoffReason, metrics: solMetrics } = await generateSolResponse(
       historyWithoutLast,
-      message,
+      modelMessage,
       catalog,
       kbPrompt,
       profilePrompt,
@@ -301,7 +325,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (cubaActive) {
       const links = cubaSafeLinks(rawCleanText, cubaFacts);
       if (links.rewritten > 0) console.warn(`[chat][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
-      const wa = stripWhatsAppForCuba(links.text);
+      const wa = stripWhatsAppForCuba(links.text, detectedLang === 'en' ? 'en' : 'es');
       if (wa.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed WhatsApp/phone mention`);
       rawCleanText = wa.text;
       if (!rawCleanText.trim()) {
