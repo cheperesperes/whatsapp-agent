@@ -609,6 +609,35 @@
     if (t) t.remove();
   }
 
+  // ── Google Analytics events (owner 2026-12-11: measure the chat) ──
+  // Counts only: event name, where the chat was opened from, message number,
+  // and which store (U.S. or Tienda Cuba). NEVER the message text or contact
+  // data. The site loads gtag ~1.5 s after page load, so events wait in a small
+  // queue (max 20, up to 20 s) until it exists; if it never loads they're dropped.
+  var GA_QUEUE = [];
+  var gaTimer = null;
+  function gaSend(name, params) {
+    try { window.gtag('event', name, params); } catch (e) {}
+  }
+  function track(name, params) {
+    var p = params || {};
+    p.chat_store = PAGE_CONTEXT === 'cuba' ? 'tienda_cuba' : 'us_store';
+    if (typeof window.gtag === 'function') { gaSend(name, p); return; }
+    if (GA_QUEUE.length < 20) GA_QUEUE.push([name, p]);
+    if (gaTimer) return;
+    var tries = 0;
+    gaTimer = setInterval(function () {
+      tries++;
+      if (typeof window.gtag === 'function') {
+        GA_QUEUE.splice(0).forEach(function (x) { gaSend(x[0], x[1]); });
+        clearInterval(gaTimer); gaTimer = null;
+      } else if (tries >= 20) {
+        GA_QUEUE.length = 0;
+        clearInterval(gaTimer); gaTimer = null;
+      }
+    }, 1000);
+  }
+
   function setOpen(open) {
     bubble.setAttribute('data-open', open ? 'true' : 'false');
     panel.setAttribute('data-open', open ? 'true' : 'false');
@@ -619,7 +648,7 @@
     }
   }
 
-  bubble.addEventListener('click', function () { setOpen(true); });
+  bubble.addEventListener('click', function () { setOpen(true); track('sol_chat_open', { open_source: 'bubble' }); });
   closeBtn.addEventListener('click', function () { setOpen(false); });
 
   formEl.addEventListener('submit', function (e) {
@@ -629,6 +658,8 @@
     if (sendBtn.disabled) return;
 
     history.push({ role: 'user', text: text, images: [] });
+    var userMsgCount = history.filter(function (m) { return m.role === 'user'; }).length;
+    track('sol_chat_message', { message_number: userMsgCount, first_message: userMsgCount === 1 });
     saveHistory(history);
     msgsEl.appendChild(renderMessage({ role: 'user', text: text }));
     msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -731,6 +762,7 @@
     var textEl = teaser.querySelector('#oiikon-sol-teaser-text');
     if (textEl) textEl.textContent = copy;
     teaser.setAttribute('data-visible', 'true');
+    track('sol_teaser_shown', {});
     try { localStorage.setItem(TEASER_LAST_SHOWN_KEY, String(Date.now())); } catch (e) {}
     // Auto-hide if the visitor doesn't engage — but DON'T mark as dismissed
     // (we'll try again on the next page after the cooldown).
@@ -757,12 +789,14 @@
     }
     hideTeaser(false);
     setOpen(true);
+    track('sol_chat_open', { open_source: 'teaser' });
   });
   teaser.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       hideTeaser(false);
       setOpen(true);
+      track('sol_chat_open', { open_source: 'teaser' });
     }
   });
 
@@ -777,6 +811,7 @@
   function openFromPage() {
     hideTeaser(false);
     setOpen(true);
+    track('sol_chat_open', { open_source: 'page_button' });
   }
   window.OiikonSol = window.OiikonSol || {};
   window.OiikonSol.open = openFromPage;
