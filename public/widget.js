@@ -13,6 +13,13 @@
 //     };
 //   </script>
 //
+// Tienda Cuba pages (owner 2026-12-11: Cuba questions on the website chat
+// only, never WhatsApp) add, before the script tag:
+//   window.OIIKON_SOL = { context: 'cuba', whatsapp: false, teaser: false,
+//     subtitle: 'Tienda Cuba', greeting: '...' };
+// and any link with a data-sol-open attribute opens the chat
+// (also window.OiikonSol.open()). Pages without these keys are unchanged.
+//
 // The widget injects a floating bubble bottom-right and persists the
 // session id + message history in localStorage so refreshes don't lose
 // state. No frameworks, no dependencies.
@@ -23,6 +30,10 @@
   window.__oiikonSolMounted = true;
 
   var CFG = window.OIIKON_SOL || {};
+  // Opt-in page modes. Defaults keep every existing page exactly as before.
+  var PAGE_CONTEXT = CFG.context === 'cuba' ? 'cuba' : null; // sent to /api/chat
+  var SHOW_WHATSAPP = CFG.whatsapp !== false; // header link + hand-off card
+  var SHOW_TEASER = CFG.teaser !== false;
   // WhatsApp number used by the header link and the hand-off card (override via OIIKON_SOL.whatsapp).
   var WA_NUMBER = (CFG.whatsapp || '15616988477').replace(/\D/g, '');
   var ENDPOINT =
@@ -102,6 +113,7 @@
   var T = STRINGS[LANG] || STRINGS.es;
   // Allow caller to override greeting via window.OIIKON_SOL.greeting
   var GREETING = CFG.greeting || T.greeting;
+  var SUBTITLE = CFG.subtitle || T.header_subtitle;
 
   // ── Proactive teaser bubble ──────────────────────────────
   // Shows a one-line preview above the closed widget after a short delay
@@ -419,7 +431,7 @@
   panel.innerHTML = [
     '<div class="oiikon-sol-header">',
     '  <div class="oiikon-sol-avatar">☀️</div>',
-    '  <div class="oiikon-sol-title">Oiikon<div class="oiikon-sol-subtitle">' + escapeHtml(T.header_subtitle) + '</div></div>',
+    '  <div class="oiikon-sol-title">Oiikon<div class="oiikon-sol-subtitle">' + escapeHtml(SUBTITLE) + '</div></div>',
     '  <a class="oiikon-sol-wa" id="oiikon-sol-wa" target="_blank" rel="noopener" aria-label="WhatsApp" title="WhatsApp">' +
     '    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 1.8a8.2 8.2 0 0 1 0 16.4c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 0 1 12 3.8zm-3 4.4c-.2 0-.5.1-.7.3-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3 2.4 1 2.9.8 3.4.7.5 0 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3l-2-1c-.3-.1-.5-.2-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.5-.9-.8-1.5-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5.3-.5c.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6z"/></svg>' +
     '    <span>WhatsApp</span></a>',
@@ -453,7 +465,7 @@
   var sendBtn = panel.querySelector('#oiikon-sol-send');
   var closeBtn = panel.querySelector('.oiikon-sol-close');
   // Header WhatsApp link — same number as the hand-off card, with a short intro.
-  (function(){ var a = panel.querySelector('#oiikon-sol-wa'); if (!a) return; var intro = (LANG === 'en') ? 'Hi Oiikon, I was on the website and prefer WhatsApp.' : 'Hola Oiikon, estaba en la web y prefiero WhatsApp.'; a.href = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(intro); })();
+  (function(){ var a = panel.querySelector('#oiikon-sol-wa'); if (!a) return; if (!SHOW_WHATSAPP) { a.remove(); return; } var intro = (LANG === 'en') ? 'Hi Oiikon, I was on the website and prefer WhatsApp.' : 'Hola Oiikon, estaba en la web y prefiero WhatsApp.'; a.href = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(intro); })();
 
   // ── State ────────────────────────────────────────────────
   var sessionId = getSessionId();
@@ -495,6 +507,7 @@
   // visitor to WhatsApp (where a specialist can take over the same thread),
   // carrying the session ref + their last message so nothing is retyped.
   function showWhatsAppHandoff(lastUserText) {
+    if (!SHOW_WHATSAPP) return;
     if (document.getElementById('oiikon-sol-wa-card')) return;
     var intro = (LANG === 'en')
       ? 'Hi Oiikon, I was chatting with Sol on the website (ref ' + sessionId.slice(0, 8) + '). '
@@ -654,6 +667,9 @@
           // Visitor's page/browser language so Sol can reply in it even when it's
           // not es/en/fr/ht (Portuguese, etc.) and the message is ambiguous.
           browserLang: (document.documentElement.lang || navigator.language || ''),
+          // Page the visitor is on (only 'cuba' today): the Tienda Cuba pages
+          // tell the server to answer with the Tienda Cuba facts.
+          pageContext: PAGE_CONTEXT || undefined,
         }),
       })
         .then(function (res) {
@@ -764,5 +780,21 @@
   // Schedule the teaser. Product pages get a faster appearance because
   // visitors landing there have already shown intent.
   var teaserDelay = isProductPage() ? TEASER_DELAY_MS_PRODUCT : TEASER_DELAY_MS_GENERIC;
-  setTimeout(showTeaser, teaserDelay);
+  if (SHOW_TEASER) setTimeout(showTeaser, teaserDelay);
+
+  // ── Open from the page ───────────────────────────────────
+  // window.OiikonSol.open() and any element with data-sol-open (e.g. the
+  // "Pregúntanos en el chat" buttons on the Tienda Cuba pages).
+  function openFromPage() {
+    hideTeaser(false);
+    setOpen(true);
+  }
+  window.OiikonSol = window.OiikonSol || {};
+  window.OiikonSol.open = openFromPage;
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-sol-open]') : null;
+    if (!el) return;
+    e.preventDefault();
+    openFromPage();
+  });
 })();
