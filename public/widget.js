@@ -250,12 +250,74 @@
 
   function isProductPage() {
     try {
-      return /\/product(s)?\//.test(location.pathname);
+      // U.S. store product pages, and the Tienda Cuba product pages
+      // (/cuba/pecron-…, /cuba/waaree-…).
+      return /\/product(s)?\/|\/cuba\/(pecron-|waaree-)/.test(location.pathname);
     } catch (e) { return false; }
+  }
+
+  // ── Page-aware pop-up (owner 2026-12-11) ───────────────────
+  // On a product page the pop-up names that product, taken from the page's
+  // <h1> (the store's short display name). Names with one word (e.g. only a
+  // brand) or over 40 characters are not used — the general lines show instead.
+  // Lines make no claim about the product; Sol answers from the catalog.
+  function pageProductName() {
+    if (!isProductPage()) return '';
+    try {
+      var h = document.querySelector('h1');
+      var n = h ? (h.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (!n || n.length > 40 || n.split(' ').length < 2) return '';
+      return n;
+    } catch (e) { return ''; }
+  }
+  var PAGE_TEASERS = {
+    es: {
+      product: [
+        '¿Dudas con {p}? Pregúntame y te respondo al momento.',
+        '¿Es {p} lo que necesitas? Dime qué quieres conectar y te digo.',
+        'Te ayudo a decidir si {p} es para ti — pregúntame, sin compromiso.',
+      ],
+      cuba: [
+        '¿A qué provincia es? Te digo cuándo llega y cuánto cuesta.',
+        '¿Qué quiere tu familia mantener encendido en los apagones? Te digo qué estación le alcanza.',
+        '¿Dudas sobre cómo pagar desde EE.UU. o qué necesita tu familiar para recibir? Pregúntame.',
+      ],
+      cubaProduct: [
+        '¿Dudas con {p}? Te digo cuándo llega a la provincia de tu familia.',
+        '¿Es {p} lo que tu familia necesita? Pregúntame y te ayudo a decidir.',
+      ],
+    },
+    en: {
+      product: [
+        'Questions about the {p}? Ask me — I answer right away.',
+        'Is the {p} what you need? Tell me what you want to run and I\'ll tell you.',
+        'Not sure about the {p}? I\'ll help you decide — no pressure.',
+      ],
+      cuba: [
+        'Which province is it for? I\'ll tell you when it arrives and the price.',
+        'What does your family need to keep running during outages? I\'ll tell you which station fits.',
+        'Questions about paying from the U.S. or what your relative needs to receive it? Ask me.',
+      ],
+      cubaProduct: [
+        'Questions about the {p}? I\'ll tell you when it arrives in your family\'s province.',
+        'Is the {p} what your family needs? Ask me and I\'ll help you decide.',
+      ],
+    },
+  };
+  function pickFrom(list, name) {
+    return list[Math.floor(Math.random() * list.length)].replace('{p}', name || '');
   }
 
   function pickTeaserCopy() {
     var lang = detectLanguage();
+    var pt = PAGE_TEASERS[lang] || PAGE_TEASERS.es;
+    var name = pageProductName();
+    // Tienda Cuba pages: only Cuba lines (never the U.S. value/shipping lines).
+    if (PAGE_CONTEXT === 'cuba') {
+      return (name && Math.random() < 0.6) ? pickFrom(pt.cubaProduct, name) : pickFrom(pt.cuba);
+    }
+    // U.S. product page with a usable name: name the product most of the time.
+    if (name && Math.random() < 0.6) return pickFrom(pt.product, name);
     var pack = TEASER_COPY[lang] || TEASER_COPY.es;
     var audience = detectAudience();
     // Conversion-INTENT buckets (value / help-me-choose / trust) each pull the
