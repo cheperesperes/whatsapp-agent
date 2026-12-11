@@ -66,6 +66,9 @@ export interface CatalogRef {
   effectiveCubaTotal: number;
   cubaDelivery: number;
   original: number | null;
+  /** Tienda Cuba price (products.cuba_price) — quoted only on the website
+   * chat (lib/cuba-store.ts). Null when the SKU isn't sold there. */
+  cubaPrice?: number | null;
 }
 
 /**
@@ -76,7 +79,10 @@ export interface CatalogRef {
  * legitimate reply might quote a SKU that went out of stock between send
  * and audit, which is still a real SKU.
  */
-export function buildCatalogRef(products: AgentProduct[]): Map<string, CatalogRef> {
+export function buildCatalogRef(
+  products: AgentProduct[],
+  cubaPrices: Map<string, number> = new Map()
+): Map<string, CatalogRef> {
   const ref = new Map<string, CatalogRef>();
   for (const p of products) {
     if (!p.sku) continue;
@@ -97,7 +103,13 @@ export function buildCatalogRef(products: AgentProduct[]): Map<string, CatalogRe
       effectiveCubaTotal,
       cubaDelivery,
       original: p.original_price ?? null,
+      cubaPrice: cubaPrices.get(p.sku.toUpperCase()) ?? null,
     });
+  }
+  // Tienda Cuba-only SKUs (not in the U.S. agent catalog) are still real SKUs.
+  for (const [sku, price] of cubaPrices) {
+    if (ref.has(sku)) continue;
+    ref.set(sku, { sku, effectiveUsa: 0, effectiveCubaTotal: 0, cubaDelivery: 0, original: null, cubaPrice: price });
   }
   return ref;
 }
@@ -155,7 +167,8 @@ export function withinTolerance(
 /**
  * Does the quoted price match any legitimate reference for this catalog row?
  * Reference set: effective USA, effective Cuba total, Cuba delivery-only,
- * and (when a discount is active) the pre-discount original price.
+ * the Tienda Cuba price (website chat), and (when a discount is active) the
+ * pre-discount original price.
  */
 export function matchesAnyReference(
   price: number,
@@ -168,5 +181,6 @@ export function matchesAnyReference(
     ref.cubaDelivery,
   ];
   if (ref.original) candidates.push(ref.original);
+  if (ref.cubaPrice) candidates.push(ref.cubaPrice);
   return candidates.some((c) => withinTolerance(price, c, tolerancePct));
 }

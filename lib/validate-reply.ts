@@ -71,6 +71,10 @@ export interface ValidateOptions {
    * naturally names the items bought and the amount paid — even if a SKU is
    * out of stock TODAY — so the OOS-pitch rule must not drop it. */
   orderContext?: boolean;
+  /** SKUs another store in this chat sells right now (the Tienda Cuba on the
+   * website chat — lib/cuba-store.ts). The U.S. catalog may show the same model
+   * sold out, so the OOS-pitch rule must not drop these paragraphs. */
+  allowSkus?: string[];
 }
 
 /** Permanently discontinued models — NONE right now. Ed (2026-06-27) reversed
@@ -165,6 +169,7 @@ export function validateSolReply(
         oosSkus.add(p.sku.toUpperCase());
       }
     }
+    for (const sku of opts.allowSkus ?? []) oosSkus.delete(sku.toUpperCase());
     if (oosSkus.size > 0 && !opts.orderContext) {
       const paragraphs = text.split(/\n{2,}/);
       const kept: string[] = [];

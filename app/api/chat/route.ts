@@ -68,6 +68,16 @@ import { lookupOrderForCustomer, formatOrderForPrompt } from '@/lib/order-lookup
 import { escalateConversation } from '@/lib/supabase';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
 import type { CustomerProfile, Message } from '@/lib/types';
+import {
+  isCubaContext,
+  loadCubaStoreFacts,
+  formatCubaStoreBlock,
+  cubaSafeLinks,
+  stripWhatsAppForCuba,
+  cubaSellableSkus,
+  CUBA_FAQ_URL,
+  type CubaStoreFacts,
+} from '@/lib/cuba-store';
 
 // Per-session abuse cap (rolling hour). Mirrors HOURLY_MESSAGE_CAP in webhook.
 const HOURLY_MESSAGE_CAP = Number(process.env.HOURLY_MESSAGE_CAP ?? 40);
@@ -247,7 +257,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       console.warn('[chat] order lookup failed:', err);
     }
 
-    const { message: aiMessage, handoffReason } = await generateSolResponse(
+    // ── Tienda Cuba (website chat only — owner decision 2026-12-11) ──
+    // If the visitor talked about Cuba, give Sol the Tienda Cuba facts so it
+    // answers for a buyer outside Cuba and sends them to oiikon.com/cuba.
+    // WhatsApp never gets this (see app/api/webhook — it doesn't pass it).
+    const cubaContext = isCubaContext(
+      [...historyWithoutLast.filter((m) => m.role === 'user').map((m) => m.content), message],
+      historyWithoutLast.filter((m) => m.role === 'assistant').map((m) => m.content)
+    );
+    let cubaFacts: CubaStoreFacts | null = null;
+    if (cubaContext) cubaFacts = await loadCubaStoreFacts();
+    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts) : '';
+    const cubaActive = cubaStoreBlock.length > 0;
+
+    const { message: aiMessage, handoffReason: rawHandoffReason, metrics: solMetrics } = await generateSolResponse(
       historyWithoutLast,
       message,
       catalog,
@@ -259,13 +282,38 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       firstContactDirective,
       dynamicDirectives + orderBlock,
       'web', // channelHint
-      learnedBehaviors
+      learnedBehaviors,
+      cubaStoreBlock
     );
 
     // Extract `[SEND_IMAGE:SKU]` tags into a structured image list the
     // frontend renders inline (instead of sending separate WhatsApp media).
     const { text: extractedText, skus } = extractImageTags(aiMessage);
-    const rawCleanText = replaceProofVideoTags(extractedText);
+    let rawCleanText = replaceProofVideoTags(extractedText);
+
+    // Tienda Cuba guards (only when the Cuba block was given): no U.S. Stripe
+    // product link and no WhatsApp/phone in a Cuba conversation, and no hand-off
+    // (a web hand-off shows a WhatsApp button and alerts the operator over
+    // WhatsApp). The prompt says all three; these make it deterministic.
+    let handoffReason = rawHandoffReason;
+    if (cubaActive) {
+      const links = cubaSafeLinks(rawCleanText, cubaFacts);
+      if (links.rewritten > 0) console.warn(`[chat][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
+      const wa = stripWhatsAppForCuba(links.text);
+      if (wa.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed WhatsApp/phone mention`);
+      rawCleanText = wa.text;
+      if (!rawCleanText.trim()) {
+        rawCleanText =
+          detectedLang === 'en'
+            ? `You'll find everything about ordering for family in Cuba here: ${CUBA_FAQ_URL} 🙏 What else can I help you with?`
+            : `Aquí tiene todo sobre cómo comprar para su familia en Cuba: ${CUBA_FAQ_URL} 🙏 ¿En qué más le ayudo?`;
+      }
+      if (handoffReason) {
+        console.warn(`[chat][cuba] conv=${conversation.id} hand-off suppressed (Cuba is website-only, no WhatsApp): ${handoffReason}`);
+        handoffReason = null;
+      }
+      console.log(`[chat][cuba] conv=${conversation.id} cuba block used; metrics=${(solMetrics ?? []).join(',')}`);
+    }
 
     // Pre-send validation gate (lib/validate-reply.ts). The web widget has
     // no pay-link builder, so ANY checkout URL here is model-invented.
@@ -273,6 +321,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       forbidAllPaymentUrls: true,
       orderContext: orderVerified,
       language: detectedLang === 'en' || detectedLang === 'fr' || detectedLang === 'ht' ? detectedLang : 'es',
+      allowSkus: cubaActive ? cubaSellableSkus(cubaFacts) : undefined,
     });
     if (validated.violations.length > 0) {
       console.warn(
@@ -311,7 +360,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     waitUntil(
-      runBackgroundLearning(conversation.id, syntheticPhone, [
+      runBackgroundLearning(conversation.id, syntheticPhone, cubaActive, [
         ...history,
         { id: '', conversation_id: conversation.id, role: 'assistant', content: cleanText, handoff_detected: !!handoffReason, created_at: new Date().toISOString() },
       ], customerProfile).catch((err) => console.warn('[chat][learning] failed:', err))
@@ -406,6 +455,9 @@ async function resolveImages(skus: string[]): Promise<ChatImage[]> {
 async function runBackgroundLearning(
   conversationId: string,
   identifier: string,
+  // Tienda Cuba chat: skip KB suggestions — the knowledge base is shared with
+  // WhatsApp, which must stay USA-only.
+  cubaChat: boolean,
   history: Message[],
   existingProfile: CustomerProfile | null
 ) {
@@ -413,7 +465,7 @@ async function runBackgroundLearning(
 
   const [facts, suggestions, leadScore] = await Promise.all([
     extractCustomerFacts(history, existingProfile),
-    extractKBSuggestions(history),
+    cubaChat ? Promise.resolve([]) : extractKBSuggestions(history),
     scoreLeadQuality(history),
   ]);
 

@@ -1,0 +1,288 @@
+// ============================================================
+// Tienda Cuba facts for Sol — WEBSITE CHAT ONLY.
+// ============================================================
+// Owner decision 2026-12-11: "Allow sol To answer Cuba also" · "Diaspora
+// outside Cuba" · "Website only no WhatsApp for Cuba".
+//
+// So: when a visitor in the oiikon.com chat widget (channel 'web') brings up
+// Cuba, Sol gets this block and answers Tienda Cuba questions for a buyer
+// OUTSIDE Cuba, sending them to oiikon.com/cuba to buy. WhatsApp never gets
+// this block, and its USA-only Cuba filter (CUBA_LEAK_RE in lib/anthropic.ts)
+// stays exactly as it was.
+//
+// Every fact comes from the live database (products, cuba_zones,
+// site_settings) or from the live, owner-approved Tienda Cuba pages
+// (oiikon.com/cuba and its question pages, 2026-12-11). Payment for Cuba is
+// TropiPay inside oiikon.com/cuba — never Stripe, never a Sol pay-link.
+
+import { createServiceClient } from './supabase';
+
+export const CUBA_STORE_URL = 'https://www.oiikon.com/cuba';
+export const CUBA_FAQ_URL = 'https://www.oiikon.com/cuba/preguntas-frecuentes';
+const CUBA_WHO_URL = 'https://www.oiikon.com/cuba/quien-puede-comprar-en-la-tienda-cuba';
+
+/** Static product pages that exist on the live site (sitemap-cuba.xml,
+ * 2026-12-11). A SKU without a page links to the store itself — never a
+ * guessed URL. */
+const CUBA_PAGE_BY_SKU: Record<string, string> = {
+  'OIKN-WR-BIN08-580': '/cuba/waaree-elite-590w',
+  F1000LFP: '/cuba/pecron-f1000lfp',
+  E1000LFP: '/cuba/pecron-e1000lfp',
+  E1500LFP: '/cuba/pecron-e1500lfp',
+  E2400LFP: '/cuba/pecron-e2400lfp',
+  E3600LFP: '/cuba/pecron-e3600lfp',
+};
+
+/** Products already in Cuba (products.available_in_cuba = true): the live
+ * store delivers them only in these provinces, in 24 to 48 hours (owner rule
+ * 2026-12-07, coded in oiikon.com/cuba as NEAR + "Entrega en 24 a 48 horas"). */
+const IN_CUBA_PROVINCES = ['La Habana', 'Mayabeque'];
+const IN_CUBA_DELIVERY_TIME = '24 a 48 horas';
+
+/** Visitor text that means the conversation is about Cuba. Deliberately leaves
+ * out words that are common in the U.S. ("la isla" = Puerto Rico too,
+ * "Santa Clara" = California, "provincia"). A false hit only adds the block;
+ * the block itself tells Sol to use it only for a purchase for someone in Cuba. */
+export const CUBA_CONTEXT_RE =
+  /\b(cuba|cubano|cubana|cubanos|cubanas|habana|havana|matanzas|cienfuegos|villa\s+clara|sancti\s+sp[ií]ritus|ciego\s+de\s+[aá]vila|camag[üu]ey|las\s+tunas|holgu[ií]n|granma|bayamo|guant[aá]namo|pinar\s+del\s+r[ií]o|artemisa|mayabeque|isla\s+de\s+la\s+juventud|tropipay)\b/i;
+
+/** True when the visitor (any of their recent messages) talked about Cuba, or
+ * Sol already sent them to the Tienda Cuba earlier in this chat. */
+export function isCubaContext(userTexts: string[], assistantTexts: string[] = []): boolean {
+  if (userTexts.some((t) => CUBA_CONTEXT_RE.test(t ?? ''))) return true;
+  return assistantTexts.some((t) => /oiikon\.com\/cuba\b/i.test(t ?? ''));
+}
+
+export interface CubaStoreItem {
+  sku: string;
+  name: string;
+  category: string | null;
+  cubaPrice: number;
+  status: 'in_stock' | 'pre_order';
+  inCuba: boolean;
+  url: string;
+}
+
+export interface CubaStoreFacts {
+  items: CubaStoreItem[];
+  seaDaysMin: number | null;
+  seaDaysMax: number | null;
+  seaFeeIncluded: boolean;
+  provinces: string[];
+  municipalities: number;
+  inCubaFee: number | null;
+  zelleEnabled: boolean;
+}
+
+function cubaUrlFor(sku: string): string {
+  const path = CUBA_PAGE_BY_SKU[sku.toUpperCase()];
+  return path ? `https://www.oiikon.com${path}` : CUBA_STORE_URL;
+}
+
+function shortName(name: string, sku: string): string {
+  if (/waaree/i.test(name)) return 'Panel solar Waaree Elite 590 W';
+  if (/pecron/i.test(name)) return `PECRON ${sku}`;
+  return name.split(/\s[–—-]\s/)[0].slice(0, 70);
+}
+
+/**
+ * Load the Tienda Cuba facts. Returns null when the store's checkout is off or
+ * the data can't be read — the caller then keeps the old USA-only behavior.
+ * Products shown = the same filter as the live store: cuba_enabled,
+ * cuba_ear99_confirmed, active, a cuba_price, and in stock or pre-order.
+ */
+export async function loadCubaStoreFacts(): Promise<CubaStoreFacts | null> {
+  try {
+    const supabase = createServiceClient();
+    const [prodRes, zoneRes, setRes] = await Promise.all([
+      supabase
+        .from('products')
+        .select('sku, name, category, cuba_price, availability_status, available_in_cuba, is_active, cuba_enabled, cuba_ear99_confirmed')
+        .eq('cuba_enabled', true)
+        .eq('cuba_ear99_confirmed', true)
+        .eq('is_active', true),
+      supabase.from('cuba_zones').select('province, delivery_fee, days_min, days_max').eq('is_active', true),
+      supabase
+        .from('site_settings')
+        .select('setting_key, setting_value')
+        .in('setting_key', ['cuba_checkout_enabled', 'cuba_in_cuba_delivery_fee', 'cuba_zelle_enabled'])
+        .eq('is_active', true),
+    ]);
+    if (prodRes.error || zoneRes.error || setRes.error) {
+      console.warn('[cuba-store] load failed:', prodRes.error?.message ?? zoneRes.error?.message ?? setRes.error?.message);
+      return null;
+    }
+    const settings = new Map((setRes.data ?? []).map((r) => [String(r.setting_key), String(r.setting_value ?? '')]));
+    if (settings.get('cuba_checkout_enabled') !== 'true') return null;
+
+    const items: CubaStoreItem[] = [];
+    for (const p of prodRes.data ?? []) {
+      const price = Number(p.cuba_price);
+      const status = p.availability_status as string | null;
+      if (!p.sku || !Number.isFinite(price) || price <= 0) continue;
+      if (status !== 'in_stock' && status !== 'pre_order') continue;
+      items.push({
+        sku: String(p.sku),
+        name: shortName(String(p.name ?? p.sku), String(p.sku)),
+        category: (p.category as string | null) ?? null,
+        cubaPrice: price,
+        status,
+        inCuba: p.available_in_cuba === true,
+        url: cubaUrlFor(String(p.sku)),
+      });
+    }
+    if (items.length === 0) return null;
+    items.sort((a, b) => a.cubaPrice - b.cubaPrice);
+
+    const zones = zoneRes.data ?? [];
+    const mins = zones.map((z) => Number(z.days_min)).filter(Number.isFinite);
+    const maxs = zones.map((z) => Number(z.days_max)).filter(Number.isFinite);
+    const fee = Number(settings.get('cuba_in_cuba_delivery_fee'));
+
+    return {
+      items,
+      seaDaysMin: mins.length ? Math.min(...mins) : null,
+      seaDaysMax: maxs.length ? Math.max(...maxs) : null,
+      seaFeeIncluded: zones.length > 0 && zones.every((z) => Number(z.delivery_fee ?? 0) === 0),
+      provinces: Array.from(new Set(zones.map((z) => String(z.province)))).sort(),
+      municipalities: zones.length,
+      inCubaFee: Number.isFinite(fee) && fee > 0 ? fee : null,
+      zelleEnabled: settings.get('cuba_zelle_enabled') === 'true',
+    };
+  } catch (err) {
+    console.warn('[cuba-store] load threw:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+function money(n: number): string {
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** The prompt block (Spanish, like the base prompt; the language lock still
+ * sets the reply language). Only lib/anthropic.ts injects it, only on 'web'. */
+export function formatCubaStoreBlock(f: CubaStoreFacts): string {
+  const productLines = f.items
+    .map((it) => {
+      const st = it.status === 'pre_order' ? 'agotada, se vende en preorden' : 'disponible';
+      return `• ${it.name} — ${money(it.cubaPrice)} — ${st} — ${it.url}`;
+    })
+    .join('\n');
+
+  const sea = f.items.filter((i) => !i.inCuba);
+  const near = f.items.filter((i) => i.inCuba);
+  const allProvinces = f.provinces.filter((p) => p !== 'Isla de la Juventud').length >= 15;
+  const where = allProvinces
+    ? 'a domicilio en cualquier provincia de Cuba y la Isla de la Juventud'
+    : `a domicilio solo en: ${f.provinces.join(', ')}`;
+
+  const deliveryLines: string[] = [];
+  if (sea.length && f.seaDaysMin !== null && f.seaDaysMax !== null) {
+    deliveryLines.push(
+      `• ${sea.map((i) => i.name).join(', ')}: salen de Florida por barco y llegan en ${f.seaDaysMin} a ${f.seaDaysMax} días, ${where}. ` +
+        (f.seaFeeIncluded
+          ? 'Envío, entrega y aduana incluidos en el precio.'
+          : 'El costo de entrega depende del municipio y se ve en el checkout.')
+    );
+  }
+  if (near.length) {
+    const feeTxt = f.inCubaFee
+      ? `entrega a domicilio ${money(f.inCubaFee)} por cada 3 paneles (otros productos: ${money(f.inCubaFee)} por unidad)`
+      : 'el costo de entrega se ve en el checkout';
+    deliveryLines.push(
+      `• ${near.map((i) => i.name).join(', ')}: ya está en Cuba; llega en ${IN_CUBA_DELIVERY_TIME}, solo en ${IN_CUBA_PROVINCES.join(' y ')}; ${feeTxt}.`
+    );
+  }
+
+  return `
+=== TIENDA CUBA — SOLO CHAT WEB (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
+Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque. Responde SOLO con los datos de este bloque — nada de memoria.
+
+QUIÉN PUEDE COMPRAR: una persona de 18 años o más, con dirección en EE.UU. y licencia de conducir, pasaporte o ID estatal, para una persona que vive en Cuba, para su uso personal o el de su familia. No vendemos a negocios (mipymes ni TCP) ni para reventa — si lo piden, dilo con amabilidad y no ofrezcas otra vía. Si quien escribe está en Cuba: dile con cariño que la compra la hace un familiar o amigo con dirección en EE.UU., en oiikon.com/cuba.
+
+PRODUCTOS DE LA TIENDA CUBA (precios en USD; NO son los precios de la tienda de EE.UU.):
+${productLines}
+
+ENTREGA:
+${deliveryLines.join('\n')}
+• Quien recibe no paga nada al recibir. Recibe en persona con su carnet de identidad, revisa el producto en el momento y confirma la entrega en línea con los últimos 4 dígitos de su carnet y una foto.
+• Al comprar se piden los datos de quien recibe: nombre y dos apellidos como en el carnet, carnet (11 dígitos), teléfono en Cuba, relación con el comprador y dirección (calle, número, entre calles, provincia y municipio). Esos datos se escriben en la tienda, NUNCA en este chat.
+
+PAGO: solo tarjeta Visa o Mastercard, en la página segura de TropiPay dentro de oiikon.com/cuba. El cargo se hace en euros al cambio del día del Banco Central Europeo; el banco del cliente puede cobrar una comisión por moneda extranjera. No se acepta American Express.${f.zelleEnabled ? ' También se puede pagar con Zelle desde la misma tienda.' : ''} Impuestos: $0.00. Si un pedido necesita revisión no se cobra nada: se revisa en 24 horas y, si se aprueba, se envía el enlace para pagar; si no, se cancela sin cargo.
+VENTA FINAL: no hay cambios, devoluciones, reembolsos ni reenvíos. Los 30 días de devolución, Affirm, PayPal, Apple Pay, Google Pay y el envío gratis de la tienda de EE.UU. NO aplican a la Tienda Cuba.
+Si es un regalo: se envía sin costo para quien recibe, su valor no supera $800 y no se envía más de un paquete al mes a esa persona. Eso resume la declaración del comprador que se acepta al pagar (${CUBA_WHO_URL}); no des explicaciones legales más allá de eso.
+
+CÓMO RESPONDER:
+• La compra la hace el cliente en oiikon.com/cuba o en el link del producto de arriba. Para un pedido a Cuba NUNCA emitas [[PAYLINK]], NUNCA des un link oiikon.com/product/…, NUNCA hables de Zelle${f.zelleEnabled ? ' salvo lo dicho arriba' : ''}, transferencias o efectivo, y NUNCA pidas datos de tarjeta ni del carnet.
+• NO menciones WhatsApp ni ningún teléfono en temas de Cuba y NO emitas [HANDOFF]. Si preguntan algo que no está aquí: "No tengo ese dato confirmado" y ofrece ${CUBA_FAQ_URL} o el correo info@oiikon.com.
+• Las estaciones guardan energía (Wh) y encienden equipos (W); usa las specs del catálogo de esos mismos modelos, pero el PRECIO y la entrega son los de este bloque.
+• No compares con agencias ni con otras tiendas, y no prometas fechas fuera de estos plazos.`;
+}
+
+/**
+ * Cuba-context link guard (defense-in-depth on top of the block): a U.S.
+ * product link opens the U.S. Stripe checkout, which must never take a
+ * Cuba-related order (owner rule: "strip shoudl never get and order cuba
+ * related"). Rewrites any oiikon.com/product/<slug> to the matching Tienda
+ * Cuba page (by SKU token in the slug), or to the store itself.
+ */
+export function cubaSafeLinks(reply: string, facts: CubaStoreFacts | null): { text: string; rewritten: number } {
+  let rewritten = 0;
+  const text = reply.replace(/https?:\/\/(?:www\.)?oiikon\.com\/product\/([a-z0-9._-]+)(\?[^\s)\]]*)?/gi, (_full, slug: string) => {
+    rewritten++;
+    const s = slug.toLowerCase();
+    const hit = (facts?.items ?? []).find((it) => s.includes(it.sku.toLowerCase()));
+    return hit ? hit.url : CUBA_STORE_URL;
+  });
+  return { text, rewritten };
+}
+
+/**
+ * "Website only no WhatsApp for Cuba": drop any sentence that points a Cuba
+ * conversation to WhatsApp or a phone number. Returns the cleaned text and
+ * whether anything was removed. If nothing is left, the caller gets ''.
+ */
+export function stripWhatsAppForCuba(reply: string): { text: string; removed: boolean } {
+  const RE = /whats\s?app|wa\.me|\b561[\s.)-]*698[\s.-]*8477\b|\b698[\s.-]*8477\b/i;
+  if (!RE.test(reply)) return { text: reply, removed: false };
+  const kept = reply
+    .split('\n')
+    .map((line) => {
+      if (!RE.test(line)) return line;
+      // Keep the parts of the line that don't mention WhatsApp/phone.
+      return line
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => !RE.test(sentence))
+        .join(' ');
+    })
+    .join('\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { text: kept, removed: true };
+}
+
+/** SKUs the Tienda Cuba sells right now (in stock or pre-order) — the reply
+ * validator must not drop a Cuba paragraph because the U.S. catalog shows the
+ * same model sold out. */
+export function cubaSellableSkus(facts: CubaStoreFacts | null): string[] {
+  return (facts?.items ?? []).map((i) => i.sku.toUpperCase());
+}
+
+/** Tienda Cuba prices by SKU, for the nightly hallucination check (a correct
+ * Cuba price quoted on the web chat must not be flagged as a mismatch). */
+export async function loadCubaPricesBySku(): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  try {
+    const supabase = createServiceClient();
+    const { data, error } = await supabase.from('products').select('sku, cuba_price').eq('cuba_enabled', true);
+    if (error) return out;
+    for (const r of data ?? []) {
+      const n = Number(r.cuba_price);
+      if (r.sku && Number.isFinite(n) && n > 0) out.set(String(r.sku).toUpperCase(), n);
+    }
+  } catch {
+    /* fail soft: the check just runs without Cuba prices */
+  }
+  return out;
+}

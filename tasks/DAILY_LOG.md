@@ -18,6 +18,8 @@ _No commits · hand entry_
 - Website (oiikon.com, not this repo): Cuba store search step 1 live on 7 pages — new search descriptions, llms.txt link, structured data. Checked byte for byte after publishing.
 - Website: Cuba store steps 2–4 live — 8 question pages, llms.txt Cuba section from the database, sitemap with 15 pages, footer link; IndexNow sent (202 Accepted).
 - Open for the owner: Sol is USA-only and refuses Cuba topics, but the Cuba store pages send WhatsApp questions to Sol's number.
+- Owner decided: Sol answers Tienda Cuba questions on the website chat only, for buyers outside Cuba; WhatsApp stays USA-only.
+- Sol v1 PR opened (not merged): helper model thinking setting fixed per model; Apple Pay / Google Pay answer; Tienda Cuba facts from the database on the website chat with link, WhatsApp and hand-off guards; nightly price check knows Cuba prices. Smoke test scripts/smoke-cuba-web.ts 34/34.
 
 ## 2026-12-10
 

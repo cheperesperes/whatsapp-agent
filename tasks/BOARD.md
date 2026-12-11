@@ -14,7 +14,8 @@ day-to-day tracker that points at those when needed.
 ## 🟡 Backlog (next up)
 
 <!-- Add new tasks here. Most important at the top. -->
-- [ ] Owner decision: should Sol answer Cuba store questions? Today Sol is USA-only by design (AGENT_PROMPT.md hard rule 3 + the CUBA_LEAK_RE filter in lib/anthropic.ts replace any reply that names Cuba with a USA-only template, and the catalog omits Cuba prices). The Cuba store points buyers to +1 561-698-8477, which is Sol: the 8 question pages (since 2026-12-11) have a "Pregúntanos por WhatsApp" button to it, and the /cuba pages show that number in the footer and tell buyers to "escríbenos por WhatsApp" when an order fails or is cancelled. A Cuba store buyer who writes there would be told "we only deliver in the U.S." (owner)
+- [ ] Cuba store pages still send buyers to WhatsApp — the 8 question pages have a "Pregúntanos por WhatsApp" button and the /cuba pages show +1 561-698-8477 and say "escríbenos por WhatsApp" when an order fails. WhatsApp Sol stays USA-only (owner, 2026-12-11: "Website only no WhatsApp for Cuba"), and the /cuba pages don't load the website chat widget. Owner to choose what those buttons do. (owner)
+- [ ] Sol hand-off that doesn't drop the sale + one fixed reply for suppliers — waiting on owner answers: who answers hand-offs, is a 15-minute operator reminder OK, which email suppliers get. Real case: 2026-12-05 WhatsApp buyer ready to pay with Google Pay, chat escalated, no reply since. (owner)
 - [ ] GCLID/FBCLID attribution system — Meta CAPI + Google Ads offline conversions. Full spec in CLAUDE_CODE_PROMPTS.md → TASK 2. Prereq: 10+ "venta ganada" marked first.
 - [ ] Live Google Ads API spend sync — needs developer token + OAuth. Until then, spend is logged manually in the Negocio board (ad_spend table).
 
@@ -22,6 +23,7 @@ day-to-day tracker that points at those when needed.
 
 <!-- Move a card here when you start it. Try to keep this short. -->
 - [x] Set up daily task organization — board + daily log + summary script (this change).
+- [ ] Sol v1 — helper model calls fixed (Haiku 5.5 rejected the thinking setting — error in Vercel logs 2026-11-19; lead scores and KB suggestions last written 2026-10-27: classifier, lead scoring, customer facts, KB suggestions); Apple Pay / Google Pay checkout answer in the prompt; Tienda Cuba answers on the WEBSITE CHAT ONLY for buyers outside Cuba (owner 2026-12-11: "Allow sol To answer Cuba also" · "Diaspora outside Cuba" · "Website only no WhatsApp for Cuba"). WhatsApp unchanged. PR open, not merged. (owner)
 
 ## 🟢 Done
 
