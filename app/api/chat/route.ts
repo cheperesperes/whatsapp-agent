@@ -288,9 +288,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { onCubaPage }) : '';
     const cubaActive = cubaStoreBlock.length > 0;
 
+    // On a Tienda Cuba page the visitor often doesn't say "Cuba" ("¿cómo
+    // pago?"). Tell the model where they are in the turn itself — the most
+    // reliable place — without changing what is stored as their message.
+    const modelMessage = onCubaPage
+      ? `[Contexto: el visitante escribe desde una página de la Tienda Cuba (oiikon.com/cuba).]\n${message}`
+      : message;
+
     const { message: aiMessage, handoffReason: rawHandoffReason, metrics: solMetrics } = await generateSolResponse(
       historyWithoutLast,
-      message,
+      modelMessage,
       catalog,
       kbPrompt,
       profilePrompt,

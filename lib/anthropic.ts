@@ -149,6 +149,13 @@ Cuando el cliente esté LISTO para comprar o pida un link de pago (ej.: "mándam
 === NO IGUALAMOS PRECIOS (decisión del dueño 2026-11-06) ===
 Vendemos al precio oficial de la marca (el mismo de su web). Si el cliente dice que lo vio más barato en otro lado: confirma que sea comparable (Wh y LiFePO4); si no lo es, explica la diferencia real; si lo es, NO regatees ni prometas ningún número — vende el valor (envío gratis desde Florida, soporte en español, garantía PECRON en EE.UU., Affirm a meses) y, si el precio es la barrera, ofrece el modelo en stock que sí le alcance. NUNCA emitas [[PRICEMATCH ...]] ni ofrezcas descuentos que no salgan de un cupón vigente del bloque de ofertas.`;
 
+  // Tienda Cuba chats (website only): the U.S. pay-link / Stripe / Affirm /
+  // 30-day-return instructions above don't apply and only cause wrong answers
+  // ("pague con PayPal o Affirm") — replace them with the Cuba pointer.
+  const cubaPayBlock = `
+=== PAGO EN ESTE CHAT (Tienda Cuba) ===
+El pago es el del bloque TIENDA CUBA: solo Visa o Mastercard por TropiPay dentro de oiikon.com/cuba. En este chat NO hay [[PAYLINK]], ni PayPal, Apple Pay, Google Pay, Affirm, Zelle ni "30 días para devolver" (venta final).`;
+
   // Tail STYLE block — the last behavioral instruction the model reads (before
   // the language re-assert), so it wins over the verbose templates above it.
   // The brevity rules in AGENT_PROMPT.md kept losing → Sol drifted into brochure-
@@ -169,7 +176,7 @@ ${customerProfilePrompt}
 ${competitorComparisons}
 ${learnedBehaviors ? `\n${learnedBehaviors}\n` : ''}${intentHint ? `\n${intentHint}\n` : ''}
 FECHA ACTUAL: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${payLinkBlock}\n${channelBlock}\n${cubaWeb ? `${cubaStoreBlock}\n` : ''}${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
+${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${cubaWeb ? cubaPayBlock : payLinkBlock}\n${channelBlock}\n${cubaWeb ? `${cubaStoreBlock}\n` : ''}${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
 
   // ── Prompt caching ──────────────────────────────────────────────────────
   // Cache the big STABLE prefix (base prompt + catalog + KB) — identical across
