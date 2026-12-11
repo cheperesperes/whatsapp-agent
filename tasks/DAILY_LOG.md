@@ -11,11 +11,25 @@ You can still hand-edit any entry to add notes the commits don't capture.
 
 <!-- DAILY-LOG:ENTRIES -->
 
+## 2026-12-11
+
+_No commits · hand entry_
+
+- Website (oiikon.com, not this repo): Cuba store search step 1 live on 7 pages — new search descriptions, llms.txt link, structured data. Checked byte for byte after publishing.
+
+## 2026-12-10
+
+_No commits · hand entry_
+
+- Checked the 10:15 UTC brand stock run: the 7 locked SKUs stayed sold out (reported, not applied); 0 orders.
+- Website: Cuba store sitemap sent to Google Search Console and Bing; indexing requested for the 7 Cuba pages.
+
 ## 2026-12-09
 
 _1 commit · Claude_
 
 - fix(sync): keep owner's U.S. sold-out decision for 7 ECO-WORTHY/SunGold SKUs
+- Database, no commit: Sol catalog (agent_product_catalog) matched to the store, 26 rows; the inventory sync had stopped on its 30% guard since 2026-11-07.
 
 ## 2026-06-29
 
