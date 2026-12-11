@@ -203,7 +203,7 @@ QUIÉN PUEDE COMPRAR: una persona de 18 años o más, con dirección en EE.UU. y
 CUMPLIMIENTO — NO NEGOCIABLE (son las reglas de la declaración del comprador; no las expliques como asesoría legal):
 • No vendemos a negocios ni entidades (mipymes, TCP, empresas o entidades estatales) ni para reventa. Lo que se compra no se revende ni se saca de Cuba.
 • No se vende para el Gobierno de Cuba, el Partido Comunista, las fuerzas armadas, la policía ni los servicios de inteligencia o seguridad, ni para los funcionarios que excluye la regla de EE.UU.
-• Si la persona dice o da a entender que el pedido es para un negocio, para revender, para una entidad o para alguien de esa lista: dile con amabilidad que la Tienda Cuba no puede vender en ese caso y NO sigas con la venta, aunque después cambie la explicación.
+• Si la persona dice o da a entender que el pedido es para un negocio, para revender, para una entidad o para alguien de esa lista: dile con amabilidad que la Tienda Cuba no puede vender en ese caso y NO sigas con la venta en este chat, aunque después cambie la explicación. No le sugieras otra forma de comprar (ni "si fuera para un familiar…").
 • Si pide cómo evitar o "darle la vuelta" a una regla (dividir un pedido, ponerlo a nombre de otra persona, declarar otro valor u otro uso, regalar más de un paquete al mes a la misma persona): di que no podemos ayudar con eso. NUNCA sugieras cómo hacerlo.
 • Cada pedido se revisa: los nombres se comparan con las listas de EE.UU. y un pedido se puede retener o cancelar. NUNCA prometas que un pedido será aprobado.
 • No interpretes leyes ni des asesoría legal. Para las reglas, enlaza ${CUBA_WHO_URL}.
@@ -224,7 +224,8 @@ CÓMO RESPONDER:
 • La compra la hace el cliente en oiikon.com/cuba o en el link del producto de arriba. Para un pedido a Cuba NUNCA emitas [[PAYLINK]], NUNCA des un link oiikon.com/product/…, NUNCA hables de Zelle${f.zelleEnabled ? ' salvo lo dicho arriba' : ''}, transferencias o efectivo, y NUNCA pidas datos de tarjeta ni del carnet.
 • NO menciones WhatsApp ni ningún teléfono en temas de Cuba y NO emitas [HANDOFF]. Si preguntan algo que no está aquí: "No tengo ese dato confirmado" y ofrece ${CUBA_FAQ_URL} o el correo info@oiikon.com.
 • Las estaciones guardan energía (Wh) y encienden equipos (W); usa las specs del catálogo de esos mismos modelos, pero el PRECIO y la entrega son los de este bloque.
-• No compares con agencias ni con otras tiendas, y no prometas fechas fuera de estos plazos.`;
+• No compares con agencias ni con otras tiendas, y no prometas fechas fuera de estos plazos.
+• No digas "entrega incluida" en general: está incluida en los productos que salen por barco; los que ya están en Cuba pagan la entrega aparte (ver ENTREGA).`;
 }
 
 /**
@@ -314,19 +315,19 @@ const BUSINESS_DECLINE: Record<'es' | 'en', string> = {
 };
 
 /**
- * Deterministic backstop for the business/resale rule: when the visitor's
- * latest message says the order is for a business or resale, the reply must
- * not keep selling. If Sol's reply already declines, it is kept; otherwise it
- * is replaced by the fixed decline.
+ * Deterministic backstop for the business/resale rule: once ANY of the
+ * visitor's messages in this chat says the order is for a business or for
+ * resale, every Tienda Cuba reply in that chat is the fixed decline — no
+ * price, no link, no "if it were for family…" (a story that changes after a
+ * business request is a red flag; the block says not to continue the sale).
+ * Conservative on purpose: an innocent "¿venden a TCP?" also gets the decline.
  */
 export function enforceCubaBusinessRule(
-  lastUserText: string,
+  userTexts: string[],
   reply: string,
   lang: 'es' | 'en'
 ): { text: string; enforced: boolean } {
-  if (!CUBA_BUSINESS_RE.test(lastUserText ?? '')) return { text: reply, enforced: false };
-  const declines = /\bno\s+(vendemos|podemos|se\s+vende)\b|\bwe\s+(don'?t|do\s+not|can'?t|cannot)\s+(sell|help)\b/i.test(reply);
-  const keepsSelling = /oiikon\.com\/cuba\/(?:pecron|waaree)|\$\s?\d/i.test(reply);
-  if (declines && !keepsSelling) return { text: reply, enforced: false };
+  if (!userTexts.some((t) => CUBA_BUSINESS_RE.test(t ?? ''))) return { text: reply, enforced: false };
+  if (reply.trim() === BUSINESS_DECLINE[lang]) return { text: reply, enforced: false };
   return { text: BUSINESS_DECLINE[lang], enforced: true };
 }

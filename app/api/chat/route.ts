@@ -310,7 +310,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             ? `You'll find everything about ordering for family in Cuba here: ${CUBA_FAQ_URL} 🙏 What else can I help you with?`
             : `Aquí tiene todo sobre cómo comprar para su familia en Cuba: ${CUBA_FAQ_URL} 🙏 ¿En qué más le ayudo?`;
       }
-      const biz = enforceCubaBusinessRule(message, rawCleanText, detectedLang === 'en' ? 'en' : 'es');
+      const biz = enforceCubaBusinessRule(
+        [...historyWithoutLast.filter((m) => m.role === 'user').map((m) => m.content), message],
+        rawCleanText,
+        detectedLang === 'en' ? 'en' : 'es'
+      );
       if (biz.enforced) console.warn(`[chat][cuba] conv=${conversation.id} business/resale request — fixed decline sent`);
       rawCleanText = biz.text;
       if (handoffReason) {
