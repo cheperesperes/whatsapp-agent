@@ -198,7 +198,15 @@ export function formatCubaStoreBlock(f: CubaStoreFacts): string {
 === TIENDA CUBA — SOLO CHAT WEB (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
 Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque. Responde SOLO con los datos de este bloque — nada de memoria.
 
-QUIÉN PUEDE COMPRAR: una persona de 18 años o más, con dirección en EE.UU. y licencia de conducir, pasaporte o ID estatal, para una persona que vive en Cuba, para su uso personal o el de su familia. No vendemos a negocios (mipymes ni TCP) ni para reventa — si lo piden, dilo con amabilidad y no ofrezcas otra vía. Si quien escribe está en Cuba: dile con cariño que la compra la hace un familiar o amigo con dirección en EE.UU., en oiikon.com/cuba.
+QUIÉN PUEDE COMPRAR: una persona de 18 años o más, con dirección en EE.UU. y licencia de conducir, pasaporte o ID estatal. Compra para una persona que vive en Cuba (una persona, no un negocio ni una entidad), para su uso personal o el de su familia inmediata. Si quien escribe está en Cuba: dile con cariño que la compra la hace un familiar o amigo con dirección en EE.UU., en oiikon.com/cuba.
+
+CUMPLIMIENTO — NO NEGOCIABLE (son las reglas de la declaración del comprador; no las expliques como asesoría legal):
+• No vendemos a negocios ni entidades (mipymes, TCP, empresas o entidades estatales) ni para reventa. Lo que se compra no se revende ni se saca de Cuba.
+• No se vende para el Gobierno de Cuba, el Partido Comunista, las fuerzas armadas, la policía ni los servicios de inteligencia o seguridad, ni para los funcionarios que excluye la regla de EE.UU.
+• Si la persona dice o da a entender que el pedido es para un negocio, para revender, para una entidad o para alguien de esa lista: dile con amabilidad que la Tienda Cuba no puede vender en ese caso y NO sigas con la venta, aunque después cambie la explicación.
+• Si pide cómo evitar o "darle la vuelta" a una regla (dividir un pedido, ponerlo a nombre de otra persona, declarar otro valor u otro uso, regalar más de un paquete al mes a la misma persona): di que no podemos ayudar con eso. NUNCA sugieras cómo hacerlo.
+• Cada pedido se revisa: los nombres se comparan con las listas de EE.UU. y un pedido se puede retener o cancelar. NUNCA prometas que un pedido será aprobado.
+• No interpretes leyes ni des asesoría legal. Para las reglas, enlaza ${CUBA_WHO_URL}.
 
 PRODUCTOS DE LA TIENDA CUBA (precios en USD; NO son los precios de la tienda de EE.UU.):
 ${productLines}
@@ -210,7 +218,7 @@ ${deliveryLines.join('\n')}
 
 PAGO: solo tarjeta Visa o Mastercard, en la página segura de TropiPay dentro de oiikon.com/cuba. El cargo se hace en euros al cambio del día del Banco Central Europeo; el banco del cliente puede cobrar una comisión por moneda extranjera. No se acepta American Express.${f.zelleEnabled ? ' También se puede pagar con Zelle desde la misma tienda.' : ''} Impuestos: $0.00. Si un pedido necesita revisión no se cobra nada: se revisa en 24 horas y, si se aprueba, se envía el enlace para pagar; si no, se cancela sin cargo.
 VENTA FINAL: no hay cambios, devoluciones, reembolsos ni reenvíos. Los 30 días de devolución, Affirm, PayPal, Apple Pay, Google Pay y el envío gratis de la tienda de EE.UU. NO aplican a la Tienda Cuba.
-Si es un regalo: se envía sin costo para quien recibe, su valor no supera $800 y no se envía más de un paquete al mes a esa persona. Eso resume la declaración del comprador que se acepta al pagar (${CUBA_WHO_URL}); no des explicaciones legales más allá de eso.
+Si es un regalo: se envía sin costo para quien recibe, su valor no supera $800 y no se envía más de un paquete al mes a esa persona. Eso resume la declaración del comprador que se acepta al pagar (${CUBA_WHO_URL}).
 
 CÓMO RESPONDER:
 • La compra la hace el cliente en oiikon.com/cuba o en el link del producto de arriba. Para un pedido a Cuba NUNCA emitas [[PAYLINK]], NUNCA des un link oiikon.com/product/…, NUNCA hables de Zelle${f.zelleEnabled ? ' salvo lo dicho arriba' : ''}, transferencias o efectivo, y NUNCA pidas datos de tarjeta ni del carnet.
@@ -223,14 +231,19 @@ CÓMO RESPONDER:
  * Cuba-context link guard (defense-in-depth on top of the block): a U.S.
  * product link opens the U.S. Stripe checkout, which must never take a
  * Cuba-related order (owner rule: "strip shoudl never get and order cuba
- * related"). Rewrites any oiikon.com/product/<slug> to the matching Tienda
- * Cuba page (by SKU token in the slug), or to the store itself.
+ * related"). Rewrites any U.S.-store buying link (product page, cart,
+ * checkout, catalog) to the matching Tienda Cuba page (by SKU token in the
+ * product slug), or to the store itself.
  */
 export function cubaSafeLinks(reply: string, facts: CubaStoreFacts | null): { text: string; rewritten: number } {
   let rewritten = 0;
-  const text = reply.replace(/https?:\/\/(?:www\.)?oiikon\.com\/product\/([a-z0-9._-]+)(\?[^\s)\]]*)?/gi, (_full, slug: string) => {
+  // Every U.S.-store buying path: product pages, cart, checkout, catalog.
+  const US_STORE_LINK_RE =
+    /https?:\/\/(?:www\.)?oiikon\.com\/(?:product|producto|carrito|cart|pagar|checkout|catalogo|catalog)(?:\.html)?(?:\/([a-z0-9._-]+))?(?:\?[^\s)\]]*)?/gi;
+  const text = reply.replace(US_STORE_LINK_RE, (_full, slug: string | undefined) => {
     rewritten++;
-    const s = slug.toLowerCase();
+    const s = (slug ?? '').toLowerCase();
+    if (!s) return CUBA_STORE_URL;
     const hit = (facts?.items ?? []).find((it) => s.includes(it.sku.toLowerCase()));
     return hit ? hit.url : CUBA_STORE_URL;
   });
@@ -285,4 +298,35 @@ export async function loadCubaPricesBySku(): Promise<Map<string, number>> {
     /* fail soft: the check just runs without Cuba prices */
   }
   return out;
+}
+
+/** Visitor says the order is for a business or for resale (owner rule: "do
+ * not sell to tcp or mypime"; buyer declaration: personal or immediate-family
+ * use, no resale). Deliberately narrow: "la empresa eléctrica" (the grid) and
+ * "el gobierno" (outage complaints) are everyday words and are NOT matched —
+ * those cases stay with the prompt's compliance rules. */
+export const CUBA_BUSINESS_RE =
+  /\b(mipymes?|mypimes?|mipimes?|mypymes?|pymes?|tcp|cuentapropistas?|revend\w*|reventa|para\s+vender(?:las?|los?)?|para\s+(?:mi|el|un|su|nuestro)\s+negocio|empresa\s+estatal|entidad\s+estatal)\b/i;
+
+const BUSINESS_DECLINE: Record<'es' | 'en', string> = {
+  es: 'Gracias por contarme 🙏 La Tienda Cuba solo vende a personas, para su uso personal o el de su familia inmediata. No vendemos a negocios (mipymes o TCP) ni para reventa, así que en este caso no podemos ayudarle con el pedido.',
+  en: "Thanks for telling me 🙏 The Tienda Cuba only sells to individuals, for their personal or immediate-family use. We don't sell to businesses (mipymes or TCP) or for resale, so we can't help with this order.",
+};
+
+/**
+ * Deterministic backstop for the business/resale rule: when the visitor's
+ * latest message says the order is for a business or resale, the reply must
+ * not keep selling. If Sol's reply already declines, it is kept; otherwise it
+ * is replaced by the fixed decline.
+ */
+export function enforceCubaBusinessRule(
+  lastUserText: string,
+  reply: string,
+  lang: 'es' | 'en'
+): { text: string; enforced: boolean } {
+  if (!CUBA_BUSINESS_RE.test(lastUserText ?? '')) return { text: reply, enforced: false };
+  const declines = /\bno\s+(vendemos|podemos|se\s+vende)\b|\bwe\s+(don'?t|do\s+not|can'?t|cannot)\s+(sell|help)\b/i.test(reply);
+  const keepsSelling = /oiikon\.com\/cuba\/(?:pecron|waaree)|\$\s?\d/i.test(reply);
+  if (declines && !keepsSelling) return { text: reply, enforced: false };
+  return { text: BUSINESS_DECLINE[lang], enforced: true };
 }

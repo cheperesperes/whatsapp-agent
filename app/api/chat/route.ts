@@ -75,6 +75,7 @@ import {
   cubaSafeLinks,
   stripWhatsAppForCuba,
   cubaSellableSkus,
+  enforceCubaBusinessRule,
   CUBA_FAQ_URL,
   type CubaStoreFacts,
 } from '@/lib/cuba-store';
@@ -292,7 +293,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     let rawCleanText = replaceProofVideoTags(extractedText);
 
     // Tienda Cuba guards (only when the Cuba block was given): no U.S. Stripe
-    // product link and no WhatsApp/phone in a Cuba conversation, and no hand-off
+    // store link, no WhatsApp/phone, no sale to a business or for resale (owner:
+    // "do not sell to tcp or mypime") in a Cuba conversation, and no hand-off
     // (a web hand-off shows a WhatsApp button and alerts the operator over
     // WhatsApp). The prompt says all three; these make it deterministic.
     let handoffReason = rawHandoffReason;
@@ -308,6 +310,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             ? `You'll find everything about ordering for family in Cuba here: ${CUBA_FAQ_URL} 🙏 What else can I help you with?`
             : `Aquí tiene todo sobre cómo comprar para su familia en Cuba: ${CUBA_FAQ_URL} 🙏 ¿En qué más le ayudo?`;
       }
+      const biz = enforceCubaBusinessRule(message, rawCleanText, detectedLang === 'en' ? 'en' : 'es');
+      if (biz.enforced) console.warn(`[chat][cuba] conv=${conversation.id} business/resale request — fixed decline sent`);
+      rawCleanText = biz.text;
       if (handoffReason) {
         console.warn(`[chat][cuba] conv=${conversation.id} hand-off suppressed (Cuba is website-only, no WhatsApp): ${handoffReason}`);
         handoffReason = null;

@@ -10,6 +10,7 @@ import {
   cubaSafeLinks,
   stripWhatsAppForCuba,
   cubaSellableSkus,
+  enforceCubaBusinessRule,
   type CubaStoreFacts,
 } from '../lib/cuba-store';
 import { validateSolReply } from '../lib/validate-reply';
@@ -61,7 +62,7 @@ check('block: sea 21-45 days, all provinces', block.includes('21 a 45 días') &&
 check('block: panel 24-48 h La Habana y Mayabeque, $10 per 3', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 por cada 3 paneles'));
 check('block: TropiPay, no Amex, final sale', block.includes('TropiPay') && block.includes('American Express') && block.includes('VENTA FINAL'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
-check('block: no mipymes/TCP', block.includes('mipymes ni TCP'));
+check('block: no mipymes/TCP', block.includes('mipymes, TCP'));
 check('block: no WhatsApp, no hand-off', block.includes('NO menciones WhatsApp') && block.includes('NO emitas [HANDOFF]'));
 check('block: never a Stripe/US link or PAYLINK', block.includes('NUNCA emitas [[PAYLINK]]') && block.includes('NUNCA des un link oiikon.com/product/'));
 check('block with Zelle enabled mentions it', formatCubaStoreBlock({ ...facts, zelleEnabled: true }).includes('pagar con Zelle'));
@@ -76,6 +77,25 @@ check('US link not in Cuba store → /cuba', r2.text.includes('https://www.oiiko
 const w = stripWhatsAppForCuba('La F1000LFP cuesta $483.99. Si prefiere, escríbanos por WhatsApp al +1 (561) 698-8477.\nLlega en 21 a 45 días.');
 check('WhatsApp sentence removed, rest kept', w.removed && !/whatsapp|698/i.test(w.text) && w.text.includes('$483.99') && w.text.includes('21 a 45 días'));
 check('no WhatsApp → untouched', stripWhatsAppForCuba('Hola').removed === false);
+
+// ── 5b. Compliance rules in the block + business/resale backstop ──
+check('block: no government/party/military/police/officials', block.includes('Gobierno de Cuba') && block.includes('Partido Comunista') && block.includes('fuerzas armadas') && block.includes('policía') && block.includes('funcionarios'));
+check('block: no resale, not taken out of Cuba', block.includes('no se revende ni se saca de Cuba'));
+check('block: anti-evasion', block.includes('darle la vuelta') && block.includes('NUNCA sugieras cómo hacerlo'));
+check('block: no approval promise, screening', block.includes('listas de EE.UU.') && block.includes('NUNCA prometas que un pedido será aprobado'));
+check('block: immediate family', block.includes('familia inmediata'));
+const b1 = enforceCubaBusinessRule('es para mi mipyme, quiero 10', 'Claro, la F1000LFP cuesta $483.99 👉 https://www.oiikon.com/cuba/pecron-f1000lfp', 'es');
+check('mipyme + sale → fixed decline', b1.enforced && /no vendemos a negocios/i.test(b1.text) && !b1.text.includes('$'));
+const b2 = enforceCubaBusinessRule('¿venden a TCP?', 'No, no vendemos a negocios (mipymes ni TCP) ni para reventa.', 'es');
+check('TCP question, Sol already declines → kept', !b2.enforced);
+const b3 = enforceCubaBusinessRule('las quiero para revenderlas', 'Perfecto, le recomiendo la E3600LFP a $1,260.99', 'es');
+check('resale → fixed decline', b3.enforced);
+const b4 = enforceCubaBusinessRule('cuando la empresa eléctrica quita la corriente mi mamá se queda sin nevera', 'La F1000LFP cuesta $483.99', 'es');
+check('"empresa eléctrica" (the grid) is not a business', !b4.enforced);
+const b5 = enforceCubaBusinessRule('el gobierno no da corriente', 'La F1000LFP cuesta $483.99', 'es');
+check('"el gobierno no da corriente" is not a business', !b5.enforced);
+const l3 = cubaSafeLinks('Agréguelo en https://www.oiikon.com/carrito y pague en https://oiikon.com/pagar', facts);
+check('cart/checkout links → /cuba', l3.rewritten === 2 && !/carrito|pagar/.test(l3.text));
 
 // ── 6. Validator: Cuba pre-order paragraph not dropped when allowed ──
 const usCatalog = [{ sku: 'E3600LFP', in_stock: false, name: 'E3600LFP', sell_price: 1049, category: 'power-station' } as unknown as AgentProduct];
