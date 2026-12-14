@@ -13,7 +13,12 @@ You can still hand-edit any entry to add notes the commits don't capture.
 
 ## 2026-12-14
 
-- _No commits in this window._
+_4 commits · cheperesperes, Claude_
+
+- feat(sol): lead capture, back-in-stock waitlist, pre-order ETAs, clickable chat links (#375)
+- feat(sol): lead-capture tag, back-in-stock waitlist, pre-order ETAs, clickable web-chat links
+- fix(sol): channel-aware WhatsApp answer on web chat; remove word bans (#374)
+- fix(sol): channel-aware WhatsApp answer on web chat; remove word bans
 
 ## 2026-12-11
 
