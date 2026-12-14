@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { getLearnedBehaviorsBlock } from '@/lib/learning';
 import { replaceProofVideoTags } from '@/lib/proof-videos';
+import { extractRestockTags, recordRestockInterest } from '@/lib/restock';
 
 // Always process webhook requests dynamically — never cache
 export const dynamic = 'force-dynamic';
@@ -884,7 +885,27 @@ async function processWebhookLocked(
     }
 
     // ── Extract [SEND_IMAGE:SKU] tags, strip duplicates already sent ──
-    const { text: extractedMessage, skus: rawSkus } = extractImageTags(aiMessage);
+    const { text: taglessMessage, skus: rawSkus } = extractImageTags(aiMessage);
+
+    // ── [RESTOCK_ALERT: SKU]: customer accepted a back-in-stock notice ──
+    // Strip the tag and record the interest; the inventory-sync cron alerts
+    // the operator when the product comes back in stock.
+    const restock = extractRestockTags(taglessMessage);
+    const extractedMessage = restock.text;
+    if (restock.skus.length > 0) {
+      waitUntil(
+        recordRestockInterest({
+          skus: restock.skus,
+          channel: 'whatsapp',
+          conversationId: conversation.id,
+          contact: senderPhone,
+          validSkus: new Set(products.map((p) => p.sku.toUpperCase())),
+        }).then((n) => {
+          if (n > 0) console.log(`[WEBHOOK] restock interest recorded ${senderPhone} conv=${conversation.id}: ${restock.skus.join(',')}`);
+        }).catch((err) => console.warn('[WEBHOOK] restock interest failed:', err))
+      );
+    }
+
     const sentSet = new Set(alreadySentSkus);
     const imageSkus = rawSkus.filter((s) => !sentSet.has(s.toUpperCase()));
 
@@ -963,7 +984,7 @@ async function processWebhookLocked(
     // extractors could miss (a malformed [SEND_IMAGE...] without a valid SKU,
     // or a leftover [[PAYLINK...]]) so it can NEVER reach the customer.
     cleanMessage = replaceProofVideoTags(cleanMessage)
-      .replace(/\[\[?\s*(SEND_IMAGE|PAYLINK|PRICEMATCH|PROOF_VIDEO)\b[^\]]*\]\]?/gi, '')
+      .replace(/\[\[?\s*(SEND_IMAGE|PAYLINK|PRICEMATCH|PROOF_VIDEO|RESTOCK_ALERT|LEAD_CARD)\b[^\]]*\]\]?/gi, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
