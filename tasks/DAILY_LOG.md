@@ -11,6 +11,10 @@ You can still hand-edit any entry to add notes the commits don't capture.
 
 <!-- DAILY-LOG:ENTRIES -->
 
+## 2026-12-14
+
+- _No commits in this window._
+
 ## 2026-12-11
 
 _No commits · hand entry_
