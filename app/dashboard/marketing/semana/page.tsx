@@ -27,8 +27,8 @@ interface Post {
 }
 
 const STATUS: Record<string, { label: string; cls: string }> = {
-  pending_approval: { label: 'Por aprobar', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  approved: { label: 'Aprobada · programada', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  pending_approval: { label: 'Programada (auto)', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  approved: { label: 'Confirmada · programada', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
   publishing: { label: 'Publicando…', cls: 'bg-gray-500/15 text-gray-300 border-gray-500/30' },
   published: { label: 'Publicada', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
   partial: { label: 'Publicada en parte', cls: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30' },
@@ -97,23 +97,24 @@ export default function WeeklyPlanPage() {
         </Link>
       </div>
       <p className="text-sm text-gray-400 mb-5">
-        Sol prepara las publicaciones el domingo. Apruébalas aquí y Sol las publica sola en su fecha (10 AM, hora del Este).
-        Nada se publica sin tu aprobación.
+        Sol prepara las publicaciones el domingo y las publica SOLA, cada una en su fecha (10 AM, hora del Este) — no
+        tienes que aprobar nada. Si no quieres una publicación, recházala o edítala <strong>antes de su fecha</strong>;
+        una publicación rechazada nunca sale. &quot;Aprobar&quot; sigue funcionando para dejarla confirmada antes.
       </p>
 
       {error && <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</div>}
 
       <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-gray-700 bg-gray-800/60 px-4 py-3">
         <div className="text-sm">
-          <span className="font-semibold">{approvable.length}</span> por aprobar ·{' '}
-          <span className="font-semibold">{approvedCount}</span> programadas
+          <span className="font-semibold">{approvable.length}</span> programadas (auto) ·{' '}
+          <span className="font-semibold">{approvedCount}</span> confirmadas
         </div>
         <button
           disabled={busy || approvable.length === 0}
           onClick={() => act(approvable.map((p) => p.id), 'approve')}
           className="ml-auto min-h-[44px] rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-500 disabled:opacity-40"
         >
-          Aprobar todas ({approvable.length})
+          Confirmar todas ({approvable.length})
         </button>
       </div>
 
@@ -137,7 +138,7 @@ export default function WeeklyPlanPage() {
                 <span className="text-sm font-semibold capitalize">{dayLabel(p.date)}</span>
                 <span className="rounded border border-gray-600 px-1.5 py-0.5 text-xs uppercase text-gray-300">{p.language}</span>
                 <span className={`rounded border px-2 py-0.5 text-xs ${st.cls}`}>{st.label}</span>
-                {past && p.status === 'pending_approval' && <span className="text-xs text-gray-400">(fecha pasada: si la apruebas sale mañana a las 10 AM)</span>}
+                {past && p.status === 'pending_approval' && <span className="text-xs text-gray-400">(fecha pasada: sale mañana a las 10 AM)</span>}
               </div>
               <div className="mb-3 text-xs text-gray-400">
                 {p.product_name ?? p.product_sku ?? 'Sin producto'}

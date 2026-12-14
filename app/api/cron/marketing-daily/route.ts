@@ -105,13 +105,16 @@ export async function GET(req: NextRequest) {
   const PRIMARY_LANGUAGE: 'es' | 'en' = 'es';
 
   // Media format selector: 'image' (text + product photo, fast/cheap), 'video'
-  // (Higgsfield/HeyGen clip), or 'both'. Default 'video' when no param so the
-  // SCHEDULED cron behaves exactly as before; the dashboard sends an explicit
-  // choice (defaults to 'image' there). Video still only renders for the
-  // primary language to cap cost at one video/day.
+  // (Higgsfield/HeyGen clip), or 'both'.
+  // NO VIDEOS (owner decision 2026-12-14, with the hands-off auto-publish):
+  // the automatic system is image-only. Video generation is DISABLED unless
+  // MARKETING_VIDEOS_ENABLED=true is set — even an explicit media=video call
+  // falls back to image while the switch is off. Default media is 'image'.
+  const videosEnabled = (process.env.MARKETING_VIDEOS_ENABLED ?? 'false').toLowerCase() === 'true';
   const mediaParam = req.nextUrl.searchParams.get('media');
-  const media: 'image' | 'video' | 'both' =
-    mediaParam === 'image' || mediaParam === 'both' ? mediaParam : 'video';
+  let media: 'image' | 'video' | 'both' =
+    mediaParam === 'video' || mediaParam === 'both' ? mediaParam : 'image';
+  if (!videosEnabled) media = 'image';
   const makeVideo = (media === 'video' || media === 'both') && language === PRIMARY_LANGUAGE;
   // AI scene image (Higgsfield Soul) for image/both campaigns. Language-agnostic
   // (a visual), generated for ES + EN. Non-blocking: it never gates the campaign.
