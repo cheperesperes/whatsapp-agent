@@ -229,6 +229,7 @@ export async function GET(req: NextRequest) {
   const skipped: string[] = [];
   const changesBySku = new Map<string, FieldChange[]>();
   const oosTransitions: Array<{ sku: string; name: string | null }> = [];
+  const restockTransitions: Array<{ sku: string; name: string | null }> = [];
 
   for (const [sku, agent] of agentBySku.entries()) {
     if (
@@ -273,6 +274,11 @@ export async function GET(req: NextRequest) {
       if (stockChange && stockChange.oldValue !== false && stockChange.newValue === false) {
         oosTransitions.push({ sku, name: agent.name });
       }
+      // Transition INTO stock → customers on the restock waitlist (if any)
+      // are reported to the operator below, after the changes are applied.
+      if (stockChange && stockChange.newValue === true) {
+        restockTransitions.push({ sku: agent.sku ?? sku, name: agent.name });
+      }
     }
   }
 
@@ -310,6 +316,7 @@ export async function GET(req: NextRequest) {
     stock_flips: flipCount,
     stock_flip_pct: Math.round(flipPct * 10) / 10,
     oos_transitions: oosTransitions.length,
+    restock_transitions: restockTransitions.length,
     bundle_rule_flips: bundleFlips.length,
     bundle_rule_skus: bundleFlips.map((f) => `${f.sku} (base ${f.base})`),
     missing_in_agent: missingInAgent.length,
@@ -447,6 +454,49 @@ export async function GET(req: NextRequest) {
       operatorPhone,
       `📉 *Inventario:* productos marcados como AGOTADOS en el sitio web (Sol ya no los va a recomendar):\n${list}${more}`
     ).catch((e) => console.warn('[sync-inventory] OOS alert failed:', e));
+  }
+
+  // ── Back-in-stock waitlist (restock_interest) ──
+  // Customers who asked Sol to be notified when a product returns. We alert
+  // the OPERATOR with the list — never message customers automatically
+  // (WhatsApp 24h-window/template rules; a human reply is always safe).
+  // Marked notified_at FIRST so a crashed send can't re-alert forever;
+  // the operator alert itself names each contact so nothing is lost.
+  if (operatorPhone && restockTransitions.length > 0) {
+    const restockedSkus = restockTransitions.map((r) => r.sku.toUpperCase());
+    const { data: waiters, error: waitErr } = await supabase
+      .from('restock_interest')
+      .select('id, sku, channel, contact, created_at')
+      .is('notified_at', null)
+      .in('sku', restockedSkus);
+    if (waitErr) {
+      console.warn('[sync-inventory] restock waitlist read failed:', waitErr.message);
+    } else if (waiters && waiters.length > 0) {
+      const ids = waiters.map((w) => w.id);
+      const { error: markErr } = await supabase
+        .from('restock_interest')
+        .update({ notified_at: new Date().toISOString() })
+        .in('id', ids);
+      if (markErr) {
+        console.warn('[sync-inventory] restock waitlist mark failed (skipping alert):', markErr.message);
+      } else {
+        const nameBySku = new Map(restockTransitions.map((r) => [r.sku.toUpperCase(), r.name]));
+        const bySku = new Map<string, string[]>();
+        for (const w of waiters) {
+          const key = w.sku.toUpperCase();
+          if (!bySku.has(key)) bySku.set(key, []);
+          bySku.get(key)!.push(w.channel === 'web' ? `chat web ${w.contact.replace(/^web::/, '').slice(0, 8)}` : w.contact);
+        }
+        const lines = [...bySku.entries()].map(([sku, contacts]) => {
+          const name = nameBySku.get(sku);
+          return `• *${sku}*${name ? ` — ${name}` : ''}:\n  ${contacts.slice(0, 15).join('\n  ')}${contacts.length > 15 ? `\n  …y ${contacts.length - 15} más` : ''}`;
+        });
+        sendWhatsAppMessage(
+          operatorPhone,
+          `📦 *¡Volvió el inventario!* Clientes esperando aviso (escríbeles tú — Sol no los contacta sola):\n${lines.join('\n')}`
+        ).catch((e) => console.warn('[sync-inventory] restock alert failed:', e));
+      }
+    }
   }
 
   // ── Missing-SKU alert — once a day, durable ──

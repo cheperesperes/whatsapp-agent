@@ -26,6 +26,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 import { validateSolReply } from '@/lib/validate-reply';
+import { extractRestockTags, recordRestockInterest } from '@/lib/restock';
 import {
   getOrCreateWebConversation,
   loadRecentMessages,
@@ -124,6 +125,8 @@ interface ChatResponse {
   reply: string;
   images: ChatImage[];
   handoff: string | null;
+  // True when Sol emitted [LEAD_CARD]: the widget shows the email opt-in card.
+  showLeadCard?: boolean;
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -316,6 +319,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const { text: extractedText, skus } = extractImageTags(aiMessage);
     let rawCleanText = replaceProofVideoTags(extractedText);
 
+    // `[RESTOCK_ALERT: SKU]` — the customer accepted "le avisamos cuando
+    // regrese". Strip the tag and record the interest; the inventory-sync
+    // cron alerts the operator when the product comes back.
+    const restock = extractRestockTags(rawCleanText);
+    rawCleanText = restock.text;
+    if (restock.skus.length > 0) {
+      waitUntil(
+        recordRestockInterest({
+          skus: restock.skus,
+          channel: 'web',
+          conversationId: conversation.id,
+          contact: syntheticPhone,
+          validSkus: new Set(products.map((p) => p.sku.toUpperCase())),
+        }).then((n) => {
+          if (n > 0) console.log(`[chat] restock interest recorded conv=${conversation.id}: ${restock.skus.join(',')}`);
+        }).catch((err) => console.warn('[chat] restock interest failed:', err))
+      );
+    }
+
+    // `[LEAD_CARD]` — Sol asks the widget to show the email opt-in card now
+    // (buying interest without a product link, visitor about to leave, etc.).
+    // The widget still enforces its own once-per-device guard.
+    let showLeadCard = false;
+    rawCleanText = rawCleanText
+      .replace(/\[LEAD_CARD\]/gi, () => { showLeadCard = true; return ''; })
+      .replace(/[ \t]+\n/g, '\n')
+      .trim();
+
     // Tienda Cuba guards (only when the Cuba block was given): no U.S. Stripe
     // store link, no WhatsApp/phone, no sale to a business or for resale (owner:
     // "do not sell to tcp or mypime") in a Cuba conversation, and no hand-off
@@ -403,6 +434,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       reply: cleanText,
       images,
       handoff: handoffReason,
+      showLeadCard,
     });
   } catch (err) {
     console.error('[chat] AI error:', err);

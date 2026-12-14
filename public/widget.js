@@ -375,15 +375,38 @@
 
   // Convert WhatsApp-style *bold* to <strong>, _italic_ to <em>, line
   // breaks to <br>. Keep it minimal — no full markdown.
-  function formatText(s) {
+  function formatInline(s) {
     var out = escapeHtml(s);
     // Sol sometimes writes markdown **bold**; collapse it to WhatsApp *bold*
     // first so neither style leaks raw asterisks into the web chat.
     out = out.replace(/\*\*([^\n*]+)\*\*/g, '*$1*');
     out = out.replace(/\*([^\n*]+)\*/g, '<strong>$1</strong>');
     out = out.replace(/_([^\n_]+)_/g, '<em>$1</em>');
-    out = out.replace(/\n/g, '<br>');
     return out;
+  }
+
+  // URLs in Sol's replies become real clickable links (they used to render
+  // as plain text, so "aquí tiene el enlace" went nowhere). URLs are pulled
+  // out FIRST so the bold/italic regexes can't mangle ones containing
+  // underscores, then each side is escaped separately.
+  function formatText(s) {
+    var parts = String(s).split(/(https?:\/\/[^\s]+)/g);
+    var out = '';
+    for (var i = 0; i < parts.length; i++) {
+      if (i % 2 === 1) {
+        var url = parts[i];
+        // Trailing punctuation belongs to the sentence, not the URL.
+        var m = url.match(/[),.;:!?»”"']+$/);
+        var trail = m ? m[0] : '';
+        if (trail) url = url.slice(0, url.length - trail.length);
+        out +=
+          '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="oiikon-sol-link">' +
+          escapeHtml(url.replace(/^https?:\/\/(www\.)?/, '')) + '</a>' + escapeHtml(trail);
+      } else {
+        out += formatInline(parts[i]);
+      }
+    }
+    return out.replace(/\n/g, '<br>');
   }
 
   // ── Inject styles ─────────────────────────────────────────
@@ -452,6 +475,8 @@
     '.oiikon-sol-msg-bot{background:white;border:1px solid #e5e7eb;align-self:flex-start;border-bottom-left-radius:4px;}',
     '.oiikon-sol-msg-user{background:#f97316;color:white;align-self:flex-end;border-bottom-right-radius:4px;}',
     '.oiikon-sol-msg-img{margin-top:6px;border-radius:8px;max-width:100%;display:block;}',
+    '.oiikon-sol-msg-bot .oiikon-sol-link{color:#ea580c;font-weight:600;text-decoration:underline;word-break:break-all;}',
+    '.oiikon-sol-msg-user .oiikon-sol-link{color:#fff;text-decoration:underline;word-break:break-all;}',
     '.oiikon-sol-typing{display:flex;gap:4px;padding:10px 14px;align-self:flex-start;background:white;border:1px solid #e5e7eb;border-radius:14px;border-bottom-left-radius:4px;}',
     '.oiikon-sol-typing span{width:6px;height:6px;border-radius:50%;background:#9ca3af;animation:oiikon-sol-bounce 1.4s infinite ease-in-out both;}',
     '.oiikon-sol-typing span:nth-child(2){animation-delay:.16s;}',
@@ -586,11 +611,14 @@
   // the checkbox ticked the server refuses to store the email at all.
   var CONTACT_ENDPOINT = ENDPOINT.replace(/\/api\/chat\/?$/, '/api/web-leads/contact');
 
-  function maybeShowEmailCard(replyText) {
+  // `force` = the server said Sol emitted [LEAD_CARD] (buying interest without
+  // a product link, visitor about to leave…). The once-per-device guard and
+  // the consent rules still apply either way.
+  function maybeShowEmailCard(replyText, force) {
     try {
       if (localStorage.getItem(EMAIL_CAPTURE_KEY)) return;
     } catch (e) {}
-    if (!replyText || replyText.indexOf('oiikon.com/product/') === -1) return;
+    if (!force && (!replyText || replyText.indexOf('oiikon.com/product/') === -1)) return;
     if (document.getElementById('oiikon-sol-email-card')) return;
 
     var card = document.createElement('div');
@@ -713,6 +741,20 @@
   bubble.addEventListener('click', function () { setOpen(true); track('sol_chat_open', { open_source: 'bubble' }); });
   closeBtn.addEventListener('click', function () { setOpen(false); });
 
+  // GA: a click on any link inside the chat (product links, Tienda Cuba FAQ,
+  // the WhatsApp hand-off button). Host + path only — never the query string
+  // (wa.me links carry the visitor's message text in ?text=).
+  msgsEl.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a') : null;
+    if (!a || !msgsEl.contains(a) || !a.href) return;
+    var path = '';
+    try {
+      var u = new URL(a.href);
+      path = (u.hostname + u.pathname).slice(0, 120);
+    } catch (err) { return; }
+    track('sol_chat_link_click', { link_path: path });
+  });
+
   formEl.addEventListener('submit', function (e) {
     e.preventDefault();
     var text = inputEl.value.trim();
@@ -780,7 +822,7 @@
         msgsEl.appendChild(renderMessage({ role: 'assistant', text: reply, images: images }));
         if (data && data.handoff) showWhatsAppHandoff(text);
         msgsEl.scrollTop = msgsEl.scrollHeight;
-        maybeShowEmailCard(reply);
+        maybeShowEmailCard(reply, !!(data && data.showLeadCard));
       })
       .catch(function (err) {
         hideTyping();
