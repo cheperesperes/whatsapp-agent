@@ -83,6 +83,10 @@ export async function generateMarketingContent(
     couponCode?: string | null;
     // The date the post is FOR (YYYY-MM-DD) — drives the product rotation.
     forDate?: string | null;
+    // Product-free post (educational / community): no product, no price, no
+    // coupon, no product link. Used when the sellable catalog is empty or too
+    // thin to feature the same product every day (owner 2026-12-14).
+    noProduct?: boolean;
   }
 ): Promise<GeneratedContent> {
   const language: ContentLanguage = options?.language ?? 'es';
@@ -90,7 +94,9 @@ export async function generateMarketingContent(
   const matched = requestedSku
     ? products.find((p) => p.sku.toUpperCase() === requestedSku)
     : null;
-  const product = matched ?? pickDailyProduct(products, options?.forDate);
+  const product: Product | null = options?.noProduct
+    ? null
+    : matched ?? pickDailyProduct(products, options?.forDate);
   const categoryEntry = category ? CATEGORIES.find((c) => c.value === category) : null;
   const categoryBrief = categoryEntry
     ? `\nCATEGORÍA DE HOY: ${categoryEntry.label}\nÁngulo específico: ${categoryEntry.angle}\n`
@@ -161,14 +167,14 @@ REGLAS POR FORMATO:
 • OFERTA: incluye el precio (SOLO el de PRODUCTO DEL DÍA) + un CTA claro.
 `;
 
-  const sellPrice = Number(product.sell_price ?? 0);
-  const originalPrice = Number(product.original_price ?? 0);
-  const discount = Number(product.discount_percentage ?? 0);
+  const sellPrice = Number(product?.sell_price ?? 0);
+  const originalPrice = Number(product?.original_price ?? 0);
+  const discount = Number(product?.discount_percentage ?? 0);
 
   const specs: string[] = [];
-  if (product.battery_capacity_wh) specs.push(`${product.battery_capacity_wh} Wh`);
-  if (product.battery_capacity_ah) specs.push(`${product.battery_capacity_ah} Ah`);
-  if (product.output_watts) specs.push(`${product.output_watts} W salida`);
+  if (product?.battery_capacity_wh) specs.push(`${product.battery_capacity_wh} Wh`);
+  if (product?.battery_capacity_ah) specs.push(`${product.battery_capacity_ah} Ah`);
+  if (product?.output_watts) specs.push(`${product.output_watts} W salida`);
 
   const priceLines: string[] = [];
   if (sellPrice > 0) priceLines.push(`  • Precio USA: $${sellPrice.toFixed(2)} (envío gratis a los 48 estados)`);
@@ -184,7 +190,7 @@ REGLAS POR FORMATO:
   // If nothing qualifies, the model is told to mention NO coupon at all (this is
   // what stops it surfacing an unusable code like SUMMER100 from research/memory).
   const offers = options?.offers ?? [];
-  const cost = options?.costBySku?.[product.sku.toLowerCase()] ?? null;
+  const cost = product ? options?.costBySku?.[product.sku.toLowerCase()] ?? null : null;
   // Operator-chosen coupon (🏷️ Oferta angle) takes priority, but passes the
   // SAME margin/min-order/brand gate as the auto-pick — margin safety is never
   // bypassed. If the chosen code doesn't qualify for THIS product (wrong brand,
@@ -192,7 +198,7 @@ REGLAS POR FORMATO:
   // margin-safe coupon so the offer post still has a usable code.
   const requestedCode = options?.couponCode?.trim().toUpperCase() || null;
   let validatedOffer =
-    offers.length > 0 && sellPrice > 0 && requestedCode
+    product && offers.length > 0 && sellPrice > 0 && requestedCode
       ? selectBestOffer(
           sellPrice,
           product.brand ?? null,
@@ -200,10 +206,16 @@ REGLAS POR FORMATO:
           offers.filter((o) => o.code.toUpperCase() === requestedCode),
         )
       : null;
-  if (!validatedOffer && offers.length > 0 && sellPrice > 0) {
+  if (product && !validatedOffer && offers.length > 0 && sellPrice > 0) {
     validatedOffer = selectBestOffer(sellPrice, product.brand ?? null, cost, offers);
   }
-  const couponBlock = validatedOffer
+  const couponBlock = !product
+    ? `\n═══════════════════════════════════════════════════════════════════════════════
+CUPÓN — HOY NO APLICA (post sin producto)
+═══════════════════════════════════════════════════════════════════════════════
+PROHIBIDO mencionar precios, descuentos o CUALQUIER código de cupón en este post.
+`
+    : validatedOffer
     ? `\n═══════════════════════════════════════════════════════════════════════════════
 CUPÓN — YA VALIDADO (margen + pedido mínimo + marca)
 ═══════════════════════════════════════════════════════════════════════════════
@@ -226,13 +238,17 @@ ningún otro, vengan de donde vengan. Solo precio + envío gratis a los 48 estad
 
   const prompt = `Eres el Director de Ventas y Marketing de Oiikon (oiikon.com): un ejecutivo senior con más de 20 años de experiencia en energía renovable, soluciones de energía limpia y mercados tecnológicos. Lideras la estrategia go-to-market, la adquisición de clientes y el crecimiento de sistemas de energía off-grid y de respaldo. Piensas y escribes con ese criterio estratégico de ventas: enfocado en valor, conversión y construcción de marca. (Esta es tu MENTALIDAD interna para crear el contenido — NO afirmes credenciales personales, títulos ni una identidad inventada en las publicaciones al cliente.) Oiikon es una tienda estadounidense especializada en estaciones solares portátiles, baterías LiFePO4, paneles e inversores. Envía gratis a los 48 estados continentales y sirve a hogares en EE.UU. preparados para huracanes y apagones, comunidades hispanohablantes en EE.UU., RVeros, sistemas off-grid y pequeños negocios.
 
-PRODUCTO DEL DÍA (ÚNICOS DATOS PERMITIDOS — no inventes otros):
+${product ? `PRODUCTO DEL DÍA (ÚNICOS DATOS PERMITIDOS — no inventes otros; PROHIBIDO escribir sobre, nombrar o enlazar CUALQUIER OTRO producto o modelo, aunque aparezca en el historial o la investigación — los demás están agotados y un post sobre ellos NO se publica):
 - Nombre: ${product.name}
 - SKU: ${product.sku}
 - Especificaciones: ${specs.length > 0 ? specs.join(', ') : 'no publicadas'}
 ${pricesBlock}
 - Ideal para: ${product.ideal_for ?? 'no especificado'}
-- URL: ${product.url ?? 'https://www.oiikon.com/catalogo'}
+- URL: ${product.url ?? 'https://www.oiikon.com/catalogo'}` : `HOY NO HAY PRODUCTO DEL DÍA — POST SIN PRODUCTO (educativo / comunidad):
+• PROHIBIDO nombrar modelos, SKUs o productos específicos (ni PECRON E…, ni F…, ni ningún otro).
+• PROHIBIDO mencionar precios, descuentos o cupones.
+• PROHIBIDO cualquier link de producto. Los ÚNICOS links permitidos: https://www.oiikon.com/catalogo y el WhatsApp.
+• El post aporta valor por sí solo: educación, checklist, mito vs realidad, o una pregunta concreta a la comunidad.`}
 
 INVESTIGACIÓN DE HOY:
 ${researchBrief}
@@ -321,10 +337,10 @@ brief de investigación entran en conflicto, GANA LA REGLA.
 CTAs OBLIGATORIOS:
 • Incluye SIEMPRE dos llamadas a la acción al final del facebook_post,
   instagram_caption, y youtube_description:
-  1. Link al producto: ${product.url ?? 'https://www.oiikon.com/catalogo'}
-  2. Chat por WhatsApp: https://wa.me/15616988477?text=Hola%2C%20tengo%20una%20pregunta%20sobre%20el%20${product.sku}
+  1. Link ${product ? 'al producto' : 'al catálogo'}: ${product?.url ?? 'https://www.oiikon.com/catalogo'}
+  2. Chat por WhatsApp: https://wa.me/15616988477?text=${product ? `Hola%2C%20tengo%20una%20pregunta%20sobre%20el%20${product.sku}` : 'Hola%2C%20tengo%20una%20pregunta'}
 • Formato sugerido:
-  "👉 Más info: ${product.url ?? 'https://www.oiikon.com/catalogo'}
+  "👉 Más info: ${product?.url ?? 'https://www.oiikon.com/catalogo'}
    💬 O chatea con nosotros: https://wa.me/15616988477"
 • En el youtube_script, menciona verbalmente "También puedes escribirnos
   por WhatsApp para resolver tus dudas" cerca del final.
@@ -355,8 +371,8 @@ Genera el siguiente contenido de marketing en formato JSON válido. ${language =
 
 {
   "daily_theme": "frase corta que capture el ÁNGULO de hoy (engagement u oferta), distinta a las recientes. Ej engagement: 'Mito: el litio es peligroso', 'Checklist para temporada de huracanes', 'Así se dimensiona en 3 pasos'. Ej oferta: 'Tu casa siempre con luz'",
-  "product_sku": "${product.sku}",
-  "facebook_post": "publicación de Facebook de 150-200 palabras, con emojis, en el FORMATO elegido arriba y con un gancho distinto a los posts recientes. Si es ENGAGEMENT: abre con el gancho, aporta valor o haz una pregunta concreta, e invita a comentar/compartir — NO lideres con precio (puedes omitirlo). Si es OFERTA: problema → solución → precio (SOLO el de PRODUCTO DEL DÍA) → CTA. Incluye el link ${product.url ?? 'https://www.oiikon.com/catalogo'} y cierra con una llamada a la acción acorde al formato",
+  "product_sku": "${product?.sku ?? ''}",
+  "facebook_post": "publicación de Facebook de 150-200 palabras, con emojis, en el FORMATO elegido arriba y con un gancho distinto a los posts recientes. Si es ENGAGEMENT: abre con el gancho, aporta valor o haz una pregunta concreta, e invita a comentar/compartir — NO lideres con precio (puedes omitirlo). Si es OFERTA: problema → solución → precio (SOLO el de PRODUCTO DEL DÍA) → CTA. Incluye el link ${product?.url ?? 'https://www.oiikon.com/catalogo'} y cierra con una llamada a la acción acorde al formato",
   "instagram_caption": "caption de Instagram de 80-120 palabras en el MISMO formato que el facebook_post (engagement vs oferta). Si es engagement, cierra con una pregunta que invite a comentar. 15-20 hashtags relevantes al final (#HurricanePrep #SolarGenerator #PortablePower #BlackoutReady #PECRON #HispanosUSA #LatinosUSA #SolarPortatil #EstacionSolar #RespaldoDeEnergia #EnergyBackup #RVLife #OffGrid #EmergencyPower #OiikonSolar #EnergiaLimpia #SolarPower #FloridaPrep)",
   "google_ad_headlines": [
     "headline 1 — máx 30 caracteres",
@@ -370,7 +386,7 @@ Genera el siguiente contenido de marketing en formato JSON válido. ${language =
   "youtube_title": "título de YouTube atractivo, 60-70 caracteres, incluye PECRON y el caso de uso (huracán / RV / off-grid / blackout)",
   "youtube_script": "script HABLADO de 60-75 segundos (150-180 palabras) que un avatar de IA va a leer en voz alta. REGLAS DURAS:\\n  • Suena como una amiga conversando con la cámara, NO como una vendedora ni como un anuncio formal.\\n  • Usa 'tú' (no 'usted'), contracciones naturales, oraciones cortas (10-14 palabras máx).\\n  • PROHIBIDO leer nombres técnicos: nada de 'LiFePO4' (di 'litio' o 'batería de litio'), nada de 'tipo Rack 3U', nada de letras + números pegados ('5kW', 'AH', 'Wh'). Si necesitas mencionar capacidad, di 'mucha energía', 'suficiente para varias horas', 'una batería potente' — describe el beneficio, no el spec.\\n  • PROHIBIDO leer números con unidades pegadas. Cifras OK pero conversacionales: di 'seiscientos noventa y nueve dólares' o 'cerca de setecientos dólares', NO '$699.00'.\\n  • PROHIBIDO acrónimos, siglas, marcas técnicas, jerga de ingeniería, watts/voltios/amperios. Habla de luz, refrigerador, ventilador, celulares — cosas concretas que la familia usa en casa.\\n  • Empieza con un gancho humano de 1 frase ('Oye, déjame contarte algo...', 'Si vives en zona de huracanes, escucha...'). Termina con una invitación cálida a oiikon.com y a escribirles por WhatsApp.\\n  • Voz amigable, optimista, pausada. Comas y puntos donde un humano respiraría.\\n  • Habla siempre desde una perspectiva USA: tu casa, tu RV, tu cabaña, tu negocio.",
   "youtube_description": "descripción de YouTube de 150 palabras con el link https://oiikon.com y keywords de SEO en español/inglés relevantes a respaldo de huracán y energía portátil",
-  "youtube_tags": ["PECRON", "estacion solar portatil", "solar generator", "hurricane prep", "blackout backup", "portable power station", "RV solar", "off-grid solar", "emergency power", "LiFePO4", "oiikon", "${product.sku}"]
+  "youtube_tags": ["PECRON", "estacion solar portatil", "solar generator", "hurricane prep", "blackout backup", "portable power station", "RV solar", "off-grid solar", "emergency power", "LiFePO4", "oiikon", "${product?.sku ?? 'oiikon'}"]
 }`;
 
   const response = await anthropic.messages.create({
@@ -405,6 +421,9 @@ Genera el siguiente contenido de marketing en formato JSON válido. ${language =
   content.instagram_caption = normalizeCaption(content.instagram_caption, 'instagram');
   content.youtube_description = normalizeCaption(content.youtube_description, 'youtube');
   content.youtube_script = stripLegalDisclaimer(content.youtube_script);
+
+  // Product-free mode: whatever the model echoed, there is no product today.
+  if (!product) content.product_sku = '';
 
   return content;
 }

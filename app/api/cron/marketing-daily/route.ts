@@ -252,17 +252,31 @@ export async function GET(req: NextRequest) {
       .eq('in_stock', true)
       .order('sku');
 
-    if (!catalogProducts || catalogProducts.length === 0) {
-      throw new Error('No in-stock products found in catalog');
-    }
-
     // Offer LIVE prices — overlay the real storefront price READ-ONLY (never
     // write price columns; the two tables differ on purpose). Same helper the
     // dashboard picker uses, so the post and the picker always agree. Drops
     // storefront-OOS SKUs; keeps the catalog price for any SKU with no live row.
-    const products = await applyLivePricing(catalogProducts, { dropOutOfStock: true });
+    const products = await applyLivePricing(catalogProducts ?? [], { dropOutOfStock: true });
 
-    if (products.length === 0) {
+    // ── Product-free fallback (owner 2026-12-14, hands-off mode) ───────────
+    // With an empty sellable catalog, EVERY post is product-free (educational /
+    // community — no product, no price, no product link). With a thin catalog
+    // (1–2 sellable products) alternate by date so the same product isn't
+    // featured four times a week. An explicit product_sku request (dashboard)
+    // always gets its product post.
+    const dayIdx = Math.floor(Date.parse(`${today}T12:00:00Z`) / 86_400_000);
+    const noProduct =
+      !productSku && (products.length === 0 || (products.length < 3 && dayIdx % 2 === 1));
+    // A product-free day can't run a 'producto'/'oferta' angle — rotate a
+    // value angle instead.
+    const NO_PRODUCT_CATEGORIES = ['educacion', 'tips', 'apagones', 'familia'] as const;
+    const effectiveCategory =
+      noProduct && (!category || category === 'producto' || category === 'oferta')
+        ? NO_PRODUCT_CATEGORIES[dayIdx % NO_PRODUCT_CATEGORIES.length]
+        : category;
+    if (noProduct) console.log(`[marketing-daily] ${runId} — product-free post (sellable=${products.length}, category=${effectiveCategory})`);
+
+    if (!noProduct && products.length === 0) {
       throw new Error('No live in-stock products found');
     }
 
@@ -285,7 +299,7 @@ export async function GET(req: NextRequest) {
       loadActiveOffers().catch(() => []),
       loadProductCosts().catch(() => ({})),
     ]);
-    const content = await generateMarketingContent(fullBrief, products, category, {
+    const content = await generateMarketingContent(fullBrief, products, effectiveCategory, {
       productSku,
       guidance,
       language,
@@ -295,7 +309,47 @@ export async function GET(req: NextRequest) {
       costBySku,
       couponCode,
       forDate: today,
+      noProduct,
     });
+
+    // ── Deterministic product enforcement (owner 2026-12-14) ───────────────
+    // Found live: the Sunday run assigned the only sellable product but the
+    // model drifted to sold-out models it remembered from the post history
+    // (E1500/E2400 with old prices). The prompt alone can't be trusted — fail
+    // the campaign at generation when the post features anything unsellable,
+    // so nothing inaccurate even enters the queue.
+    {
+      const sellableSkus = new Set(products.map((p) => p.sku.toUpperCase()));
+      const postText = `${content.facebook_post}\n${content.instagram_caption}`;
+      const productLinks = postText.match(/https?:\/\/(?:www\.)?oiikon\.com(?:\/[a-z]{2})?\/product\/[^\s)\]"'<]+/gi) ?? [];
+      const slugToSku = new Map(
+        Object.entries(slugBySku).map(([sku, slug]) => [String(slug).toLowerCase(), sku])
+      );
+      let enforcementError: string | null = null;
+      if (noProduct) {
+        if (productLinks.length > 0) enforcementError = `post sin producto contiene un link de producto: ${productLinks[0]}`;
+      } else {
+        if (content.product_sku && !sellableSkus.has(content.product_sku.toUpperCase())) {
+          enforcementError = `el modelo eligió un producto NO vendible: ${content.product_sku}`;
+        }
+        for (const link of enforcementError ? [] : productLinks) {
+          const slug = link.split('/product/')[1]?.split(/[?#]/)[0]?.replace(/\/+$/, '').toLowerCase() ?? '';
+          const sku = slugToSku.get(slug);
+          if (!sku || !sellableSkus.has(sku.toUpperCase())) {
+            enforcementError = `link a un producto no vendible o desconocido: ${slug || link}`;
+            break;
+          }
+        }
+      }
+      if (enforcementError) {
+        console.warn(`[marketing-daily] ${runId} — ENFORCEMENT: ${enforcementError}`);
+        await updateCampaign(campaignId, {
+          status: 'failed',
+          error_message: `No generada (control de exactitud): ${enforcementError}`,
+        });
+        return NextResponse.json({ ok: false, run_id: runId, error: enforcementError }, { status: 422 });
+      }
+    }
 
     const warnings = validateContent(content);
     if (warnings.length > 0) {
@@ -340,7 +394,7 @@ export async function GET(req: NextRequest) {
           // Background by angle: 'gradient' = clean premium studio gradient (with
           // floor reflection); 'blackout'/'rv' = pre-vetted AI lifestyle scenes
           // from /public/marketing-scenes, fetched from this app's deployment URL.
-          const sceneName = pickSceneForCategory(category);
+          const sceneName = pickSceneForCategory(effectiveCategory);
           let sceneBuf: Buffer | null = null;
           let reflect = false;
           if (sceneName === 'gradient') {
