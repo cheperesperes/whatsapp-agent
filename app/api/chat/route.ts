@@ -355,17 +355,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .trim();
 
     // Tienda Cuba guards (only when the Cuba block was given): no U.S. Stripe
-    // store link, no WhatsApp/phone, no sale to a business or for resale (owner:
-    // "do not sell to tcp or mypime") in a Cuba conversation, and no hand-off
-    // (a web hand-off shows a WhatsApp button and alerts the operator over
-    // WhatsApp). The prompt says all three; these make it deterministic.
+    // store link, no WhatsApp/phone except in a hand-off reply, and no sale to
+    // a business or for resale (owner: "do not sell to tcp or mypime") in a
+    // Cuba conversation. A hand-off is allowed since 2026-12-17 (owner) and is
+    // cancelled when the request is a business/resale decline.
     let handoffReason = rawHandoffReason;
     if (cubaActive) {
       const links = cubaSafeLinks(rawCleanText, cubaFacts);
       if (links.rewritten > 0) console.warn(`[chat][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
-      const wa = stripWhatsAppForCuba(links.text, detectedLang === 'en' ? 'en' : 'es');
-      if (wa.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed WhatsApp/phone mention`);
-      rawCleanText = wa.text;
+      // Owner 2026-12-17: a Tienda Cuba hand-off on the website alerts the
+      // operator and gives the customer (561) 698-8477 on WhatsApp. Only the
+      // hand-off reply may carry it; any other WhatsApp/phone mention is cut.
+      if (handoffReason) {
+        rawCleanText = links.text;
+      } else {
+        const wa = stripWhatsAppForCuba(links.text, detectedLang === 'en' ? 'en' : 'es');
+        if (wa.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed WhatsApp/phone mention`);
+        rawCleanText = wa.text;
+      }
       const stock = stripInCubaStockClaims(rawCleanText);
       if (stock.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed "ya está en Cuba" phrasing`);
       rawCleanText = stock.text;
@@ -382,8 +389,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
       if (biz.enforced) console.warn(`[chat][cuba] conv=${conversation.id} business/resale request — fixed decline sent`);
       rawCleanText = biz.text;
-      if (handoffReason) {
-        console.warn(`[chat][cuba] conv=${conversation.id} hand-off suppressed (Cuba is website-only, no WhatsApp): ${handoffReason}`);
+      // A business/resale request is declined, never passed to a person.
+      if (biz.enforced && handoffReason) {
+        console.warn(`[chat][cuba] conv=${conversation.id} hand-off cancelled (business/resale decline): ${handoffReason}`);
         handoffReason = null;
       }
       console.log(`[chat][cuba] conv=${conversation.id} cuba block used; metrics=${(solMetrics ?? []).join(',')}`);

@@ -64,7 +64,12 @@ check('block: panel 24-48 h La Habana y Mayabeque, $10 per 3', block.includes('2
 check('block: TropiPay, no Amex, final sale', block.includes('TropiPay') && block.includes('American Express') && block.includes('VENTA FINAL'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
 check('block: no mipymes/TCP', block.includes('mipymes, TCP'));
-check('block: no WhatsApp, no hand-off', block.includes('NO menciones WhatsApp') && block.includes('NO emitas [HANDOFF]'));
+check('block: WhatsApp only in a hand-off (owner 2026-12-17)', block.includes('No menciones WhatsApp ni teléfonos en temas de Cuba, SALVO al pasar a una persona'));
+check('block: web hand-off gives 698 + info@, never 702', block.includes('[HANDOFF: Tienda Cuba') && block.includes('+1 (561) 698-8477') && block.includes('info@oiikon.com') && !block.includes('702-4893'));
+check('block: business/resale is declined, not handed off', block.includes('Un pedido para un negocio o para revender NO se pasa a una persona'));
+check('block (main site): asks EE.UU. or Cuba when unclear', formatCubaStoreBlock(facts, { onCubaPage: false, channel: 'web' }).includes('Dígame si es para EE.UU. o para Cuba'));
+check('block (Cuba page): does not ask EE.UU. or Cuba', !formatCubaStoreBlock(facts, { onCubaPage: true, channel: 'web' }).includes('Dígame si es para EE.UU. o para Cuba'));
+check('block: spec answer gets no extra product', block.includes('da ese dato y nada más'));
 check('block: never a Stripe/US link or PAYLINK', block.includes('NUNCA emitas [[PAYLINK]]') && block.includes('NUNCA des un link oiikon.com/product/'));
 check('block with Zelle enabled mentions it', formatCubaStoreBlock({ ...facts, zelleEnabled: true }).includes('pagar con Zelle'));
 
@@ -82,7 +87,7 @@ check('WhatsApp removed → info@ contact added', w.text.includes('info@oiikon.c
 const blockPage = formatCubaStoreBlock(facts, { onCubaPage: true });
 check('Cuba-page block assumes Tienda Cuba questions', blockPage.includes('DESDE UNA PÁGINA DE LA TIENDA CUBA') && blockPage.includes('aunque no diga'));
 check('mention-only block keeps the narrow rule', block.includes('Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba'));
-check('no WhatsApp hand-off text when the Cuba block is on', readFileSync('lib/anthropic.ts', 'utf8').includes('no hay hand-off en temas de la Tienda Cuba'));
+check('web Cuba hand-off follows the Tienda Cuba block (owner 2026-12-17)', readFileSync('lib/anthropic.ts', 'utf8').includes('HANDOFF EN LA WEB (Tienda Cuba): sigue la regla PASAR A UNA PERSONA'));
 
 // ── 5b. Compliance rules in the block + business/resale backstop ──
 check('block: no government/party/military/police/officials', block.includes('Gobierno de Cuba') && block.includes('Partido Comunista') && block.includes('fuerzas armadas') && block.includes('policía') && block.includes('funcionarios'));
