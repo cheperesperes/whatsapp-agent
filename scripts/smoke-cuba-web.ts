@@ -168,6 +168,12 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   check('classifier hints: no discovery question', !cls.includes('haz UNA pregunta de descubrimiento'));
 }
 
+{
+  const solSrc2 = readFileSync('lib/anthropic.ts', 'utf8');
+  check('global: answer only what was asked, no guessing', solSrc2.includes('SOLO LO QUE PREGUNTÓ (decisión del dueño 2026-12-17)') && solSrc2.includes('NO supongas ni adivines'));
+  check('Cuba: no unrequested station upsell', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('no ofrezcas las plantas eléctricas si no las pidió'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
 
