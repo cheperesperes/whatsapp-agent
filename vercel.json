@@ -78,6 +78,9 @@
     },
     "app/api/cron/marketing-publish/route.ts": {
       "maxDuration": 300
+    },
+    "app/api/cron/handoff-reminder/route.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
@@ -167,6 +170,10 @@
     },
     {
       "path": "/api/cron/supplier-order-message",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/handoff-reminder",
       "schedule": "*/10 * * * *"
     }
   ],

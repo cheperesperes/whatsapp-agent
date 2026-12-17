@@ -15,13 +15,14 @@ day-to-day tracker that points at those when needed.
 
 <!-- Add new tasks here. Most important at the top. -->
 - [ ] **Vercel no promueve builds nuevos a producción (22+ h)** — DIAGNÓSTICO CERRADO 2026-12-15. Causa raíz de los posts con productos agotados: el MODELO elige el producto por su cuenta (lo saca del brief de investigación — resultados de Google que incluyen nuestras propias páginas de producto con slug y precio — y la memoria "no repetir" lo hace avanzar por el catálogo); el código #377 confiaba ciegamente en el `product_sku` que devuelve el modelo. El fix #378 (fuerza producto vendible o post educativo sin producto, rechaza lo demás) es exactamente la cura y está merged desde 2026-12-14 06:20 UTC — pero producción sigue sirviendo el build de #377: sondas a las 19:05 y 04:10 del día siguiente siguen aceptando EW-AIO-10K (agotado), tras varios deploys posteriores (merges del board). El picker del dashboard devuelve la lista correcta (solo F1000LFP), o sea: mismo deployment, datos correctos, y solo falta promover el build nuevo. **Solo el dueño puede verlo: dashboard de Vercel → (1) Deployments: ¿los builds desde el commit `3177cb4` fallan, quedan en cola o no se promueven? ¿Hay algún aviso de límite de uso/gasto o "paused"? (ayer además apareció el Security Checkpoint de Vercel — puede estar relacionado); (2) promover a producción el deployment más reciente de `main`. Mientras tanto no hay riesgo: el gate de stock/precio del publisher (verificado en vivo el 14-dic a las 15:00 UTC) bloquea cualquier post inexacto, y la semana 14–18 dic está re-escrita a mano.** (owner)
-- [ ] Sol hand-off that doesn't drop the sale + one fixed reply for suppliers — waiting on owner answers: who answers hand-offs, is a 15-minute operator reminder OK, which email suppliers get. Real case: 2026-12-05 WhatsApp buyer ready to pay with Google Pay, chat escalated, no reply since. (owner)
+- [ ] One fixed reply for suppliers — which email suppliers get (owner).
 - [ ] GCLID/FBCLID attribution system — Meta CAPI + Google Ads offline conversions. Full spec in CLAUDE_CODE_PROMPTS.md → TASK 2. Prereq: 10+ "venta ganada" marked first.
 - [ ] Live Google Ads API spend sync — needs developer token + OAuth. Until then, spend is logged manually in the Negocio board (ad_spend table).
 
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol upgrade, part A — hand-offs never lost** (owner answers 2026-12-17: owner answers hand-offs, reminder after 30 min, backup email info@oiikon.com, customer told "lo antes posible" with no time). Email backup on every hand-off alert, one 30-min reminder (WhatsApp + email), template ping when Meta rejects an operator alert for the 24h window (131047; off until an approved template + Meta payment method). Next parts: B Tienda Cuba on WhatsApp, C customer service, D follow-ups. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done

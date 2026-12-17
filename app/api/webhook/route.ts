@@ -80,6 +80,7 @@ import {
   type ParsedIncomingMessage,
 } from '@/lib/whatsapp';
 import { verifyMetaSignature } from '@/lib/whatsapp-meta';
+import { isOperatorWindowFailure, sendOperatorTemplatePing } from '@/lib/operator-alert';
 import type { CustomerProfile, Message } from '@/lib/types';
 
 // ── Rate limiting: per-phone debounce ──────────────────────
@@ -223,6 +224,13 @@ export async function POST(request: NextRequest) {
         if (st === 'failed') {
           const errs = (s?.errors || []).map((e: any) => `${e.code}:${e.title || e.message}`).join(' | ');
           console.warn(`[WEBHOOK STATUS] FAILED to=${to} wamid=${wamid} errors=[${errs}]`);
+          // Operator alert rejected because the operator is outside the 24h
+          // window (131047): ping them with the approved template (no-op until
+          // OPERATOR_ALERT_TEMPLATE is set; the email backup already went out).
+          if (isOperatorWindowFailure(s, OPERATOR_PHONE)) {
+            const ping = await sendOperatorTemplatePing(OPERATOR_PHONE);
+            console.log(`[WEBHOOK STATUS] operator 24h-window failure → template ping: ${ping}`);
+          }
         } else {
           console.log(`[WEBHOOK STATUS] ${st} to=${to} wamid=${wamid}`);
         }
