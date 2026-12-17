@@ -174,6 +174,14 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   check('Cuba: no unrequested station upsell', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('no ofrezcas las plantas eléctricas si no las pidió'));
 }
 
+{
+  const solSrc3 = readFileSync('lib/anthropic.ts', 'utf8');
+  check('global: no extra closing line', solSrc3.includes('SIN LÍNEA EXTRA AL FINAL') && solSrc3.includes('cuántos paneles'));
+  check('global: polite, not over', solSrc3.includes('CORTÉS SIN EXAGERAR') && solSrc3.includes('máximo un emoji'));
+  check('global: ask a fact only if needed for THE question', solSrc3.includes('Pide un dato SOLO si lo necesitas para responder lo que preguntó'));
+  check('Cuba: province is not a link request', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('Decir su provincia NO es pedir el link'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
 
