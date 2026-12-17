@@ -13,8 +13,9 @@ const DIMENSIONS: Array<{ id: string; label: string }> = [
   { id: 'calidez_humana', label: 'Calidez humana' },
   { id: 'obsesion_cliente', label: 'Obsesión por el cliente' },
   { id: 'confianza', label: 'Confianza' },
-  { id: 'proactividad', label: 'Proactividad' },
-  { id: 'cierre_natural', label: 'Cierre natural' },
+  { id: 'solo_lo_pedido', label: 'Solo lo que preguntó' },
+  { id: 'cierre_natural', label: 'Cierre sin presión' },
+  { id: 'traspaso_a_tiempo', label: 'Pasa a una persona a tiempo' },
   { id: 'idioma_tono', label: 'Idioma y tono' },
 ];
 
