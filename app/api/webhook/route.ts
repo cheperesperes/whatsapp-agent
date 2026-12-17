@@ -81,6 +81,15 @@ import {
 } from '@/lib/whatsapp';
 import { verifyMetaSignature } from '@/lib/whatsapp-meta';
 import { isOperatorWindowFailure, sendOperatorTemplatePing } from '@/lib/operator-alert';
+import {
+  isCubaContext,
+  loadCubaStoreFacts,
+  formatCubaStoreBlock,
+  cubaSafeLinks,
+  cubaSellableSkus,
+  enforceCubaBusinessRule,
+  type CubaStoreFacts,
+} from '@/lib/cuba-store';
 import type { CustomerProfile, Message } from '@/lib/types';
 
 // ── Rate limiting: per-phone debounce ──────────────────────
@@ -869,7 +878,42 @@ async function processWebhookLocked(
       console.warn(`[WEBHOOK] order lookup failed for ${senderPhone}:`, err);
     }
 
-    const { message: aiMessage, handoffReason, metrics } = await generateSolResponse(
+    // ── Tienda Cuba on WhatsApp (owner decision 2026-12-17) ──
+    // Same rules as the website chat: only when the customer brought up Cuba,
+    // Sol gets the Tienda Cuba facts and answers for a buyer outside Cuba
+    // (oiikon.com/cuba, card on TropiPay, no PayPal/pay-links, no business or
+    // resale). Unlike the web chat, a hand-off to the owner IS allowed here —
+    // he answers in this same WhatsApp thread. Every other chat is unchanged
+    // (the USA-only Cuba filter in generateSolResponse stays on).
+    const cubaUserTexts = [
+      ...historyWithoutLast.filter((m) => m.role === 'user').map((m) => m.content),
+      messageText,
+    ];
+    // Staged rollout: live for every customer only when CUBA_WHATSAPP_ENABLED
+    // =true (owner switch); until then ONLY chats marked is_test (the owner's
+    // own test number) get it, so the answers can be checked on real WhatsApp
+    // without changing anything for customers.
+    const cubaWhatsAppOn =
+      (process.env.CUBA_WHATSAPP_ENABLED ?? '').toLowerCase() === 'true' || conversation.is_test === true;
+    let cubaFacts: CubaStoreFacts | null = null;
+    if (
+      cubaWhatsAppOn &&
+      isCubaContext(
+        cubaUserTexts,
+        historyWithoutLast.filter((m) => m.role === 'assistant').map((m) => m.content)
+      )
+    ) {
+      try {
+        cubaFacts = await loadCubaStoreFacts();
+      } catch (err) {
+        console.warn(`[WEBHOOK][cuba] store facts failed for ${senderPhone}:`, err);
+      }
+      if (!cubaFacts) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} Cuba topic but store facts unavailable — USA-only filter stays on`);
+    }
+    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp' }) : '';
+    const cubaActive = cubaStoreBlock.length > 0;
+
+    const { message: aiMessage, handoffReason: rawHandoffReason, metrics } = await generateSolResponse(
       historyWithoutLast,
       messageText,
       catalog,
@@ -881,8 +925,10 @@ async function processWebhookLocked(
       firstContactDirective,
       dynamicDirectives + orderBlock,
       'whatsapp',
-      learnedBehaviors
+      learnedBehaviors,
+      cubaStoreBlock
     );
+    let handoffReason = rawHandoffReason;
 
     // ── Funnel metrics — log for analytics (not sent to customer) ──
     // Internal tags `[METRIC: ...]` are already stripped from `aiMessage`.
@@ -955,7 +1001,10 @@ async function processWebhookLocked(
     // safe). A raw marker is never sent; on failure we alert the operator so a
     // hot lead is contacted manually instead of silently dropped.
     let cleanMessage = normalizedMessage;
-    {
+    // Tienda Cuba chat: NEVER build a PayPal pay-link or price-match (U.S.
+    // store payment rails must never receive a Cuba order). Any marker the
+    // model emitted is removed by the residual-tag strip below.
+    if (!cubaActive) {
       // Pay-link / post-payment templates only exist in es/en — map fr/ht → en.
       const payLang: 'es' | 'en' = detectedLang === 'es' ? 'es' : 'en';
       const pl = await applyPayLinkMarkers(normalizedMessage, payLang, senderPhone);
@@ -996,6 +1045,21 @@ async function processWebhookLocked(
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
+    // ── Tienda Cuba guards (same as the website chat, minus the WhatsApp strip) ──
+    if (cubaActive) {
+      const links = cubaSafeLinks(cleanMessage, cubaFacts);
+      if (links.rewritten > 0) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
+      cleanMessage = links.text;
+      const biz = enforceCubaBusinessRule(cubaUserTexts, cleanMessage, detectedLang === 'en' ? 'en' : 'es');
+      if (biz.enforced) {
+        console.warn(`[WEBHOOK][cuba] conv=${conversation.id} business/resale request — fixed decline sent`);
+        // A business/resale request is declined, never handed to a person.
+        if (handoffReason) handoffReason = null;
+      }
+      cleanMessage = biz.text;
+      console.log(`[WEBHOOK][cuba] conv=${conversation.id} cuba block used; handoff=${handoffReason ?? 'none'}`);
+    }
+
     // ── Pre-send validation gate (lib/validate-reply.ts) ─────────────
     // Deterministic enforcement of the non-negotiables: no out-of-stock /
     // discontinued product pitched with price+link, no model-invented PayPal
@@ -1008,6 +1072,10 @@ async function processWebhookLocked(
         holdPriceAndLink: isTurn1AdArrival,
         orderContext: orderVerified,
         language: detectedLang === 'en' || detectedLang === 'fr' || detectedLang === 'ht' ? detectedLang : 'es',
+        // Tienda Cuba: no payment URL of any kind in the chat, and the Cuba
+        // store's own (pre-order) products may be pitched.
+        forbidAllPaymentUrls: cubaActive || undefined,
+        allowSkus: cubaActive ? cubaSellableSkus(cubaFacts) : undefined,
       });
       if (v.violations.length > 0) {
         console.warn(
@@ -1068,7 +1136,7 @@ async function processWebhookLocked(
       { id: '', conversation_id: conversation.id, role: 'assistant' as const, content: cleanMessage, handoff_detected: !!handoffReason, created_at: new Date().toISOString() },
     ];
     waitUntil(
-      runBackgroundLearning(conversation.id, senderPhone, fullHistory, customerProfile).catch((err) =>
+      runBackgroundLearning(conversation.id, senderPhone, fullHistory, customerProfile, cubaActive).catch((err) =>
         console.warn('[learning] background job failed:', err)
       )
     );
@@ -1141,7 +1209,10 @@ async function runBackgroundLearning(
   conversationId: string,
   phone: string,
   history: Message[],
-  existingProfile: CustomerProfile | null
+  existingProfile: CustomerProfile | null,
+  // Tienda Cuba chat: never turn its answers into knowledge-base suggestions
+  // (they would leak Cuba facts into U.S. answers) — same as the web chat.
+  cubaChat = false
 ) {
   // Allow extraction from the very first [user, assistant] pair so turn 2
   // inherits a `reading` from turn 1. Lead-scoring still needs more
@@ -1151,7 +1222,7 @@ async function runBackgroundLearning(
 
   const [facts, suggestions, leadScore] = await Promise.all([
     extractCustomerFacts(history, existingProfile),
-    extractKBSuggestions(history),
+    cubaChat ? Promise.resolve([]) : extractKBSuggestions(history),
     scoreLeadQuality(history),
   ]);
 
