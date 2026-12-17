@@ -170,6 +170,15 @@ Escribes por WhatsApp como un buen vendedor que textea, NO como un folleto ni un
 - ANTES DE ENVIAR pregúntate: "¿un humano por WhatsApp escribiría esto, así de largo?" Si es más largo de lo que un humano teclearía, CÓRTALO.
 Esto NO cambia QUÉ dices (el contenido correcto y el FORMATO DE PRECIO con su ancla MSRP siguen igual) — solo recorta lo de MÁS: di lo correcto, pero corto y humano.`;
 
+  // Tienda Cuba chats (owner 2026-12-17): no closing question. The style block
+  // is the last instruction the model reads, so the override has to live here.
+  const finalStyleBlock = cubaActive
+    ? styleBlock.replace(
+        '- HUMANO: cálido y directo, como una persona real. UNA sola pregunta, y de CIERRE (no de interrogatorio). Nada de sonar a robot o a plantilla.',
+        '- HUMANO: cálido y directo, como una persona real. En temas de Cuba NO termines con una pregunta: si falta un dato, pídelo como frase ("Dígame en qué provincia vive su familia y le confirmo la entrega"). Nada de sonar a robot o a plantilla.'
+      )
+    : styleBlock;
+
   const systemPrompt = `${basePrompt}
 
 ${productCatalog}
@@ -178,7 +187,7 @@ ${customerProfilePrompt}
 ${competitorComparisons}
 ${learnedBehaviors ? `\n${learnedBehaviors}\n` : ''}${intentHint ? `\n${intentHint}\n` : ''}
 FECHA ACTUAL: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${cubaActive ? cubaPayBlock : payLinkBlock}\n${channelBlock}\n${cubaActive ? `${cubaStoreBlock}\n` : ''}${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
+${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${cubaActive ? cubaPayBlock : payLinkBlock}\n${channelBlock}\n${cubaActive ? `${cubaStoreBlock}\n` : ''}${finalStyleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
 
   // ── Prompt caching ──────────────────────────────────────────────────────
   // Cache the big STABLE prefix (base prompt + catalog + KB) — identical across
