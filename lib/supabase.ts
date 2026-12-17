@@ -705,6 +705,22 @@ function formatSpanishDate(isoTimestamp: string): string | null {
   return `${Number(m[3])} de ${month}`;
 }
 
+/**
+ * Fridge-alone runtime range for a station (owner rule 2026-12-17).
+ * A normal fridge draws ~150–250 W only while its motor runs (~30–40% of the
+ * time), i.e. an average of ~60–90 W. Usable energy = Wh × 0.80 (inverter
+ * efficiency). Hours = usable ÷ 90 (low) to usable ÷ 60 (high), rounded down.
+ * F1000LFP (960 Wh) → 8–12 h. Returns null when capacity is unknown.
+ */
+export function fridgeHoursRange(wh: number | null | undefined): { low: number; high: number } | null {
+  if (!wh || wh <= 0) return null;
+  const usable = wh * 0.8;
+  const low = Math.floor(usable / 90);
+  const high = Math.floor(usable / 60);
+  if (low < 1 || high < low) return null;
+  return { low, high };
+}
+
 export function formatProductCatalogForPrompt(products: AgentProduct[]): string {
   const categoryNames: Record<string, string> = {
     kit: 'ESTACIONES PORTÁTILES',
@@ -743,6 +759,11 @@ export function formatProductCatalogForPrompt(products: AgentProduct[]): string 
       // carry it, shipping). Data is 100% populated in agent_product_catalog.
       if (p.weight_lbs) specs.push(`${p.weight_lbs} lb`);
       if (p.supports_external_battery) specs.push('expandible con batería externa');
+      // Owner rule 2026-12-17: one fridge-runtime answer per station, so Sol
+      // never gives different hours for the same unit (self-check found 3–5,
+      // 5–7, 6–8 and 8–12 h for the F1000LFP). See fridgeHoursRange().
+      const fridge = p.category === 'kit' && (p.output_watts ?? 0) >= 1000 ? fridgeHoursRange(p.battery_capacity_wh) : null;
+      if (fridge) specs.push(`nevera sola ~${fridge.low}–${fridge.high} h`);
 
       const specsStr = specs.length ? ` (${specs.join(', ')})` : '';
 
