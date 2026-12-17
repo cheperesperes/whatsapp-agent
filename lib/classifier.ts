@@ -35,9 +35,9 @@ export interface IntentClassification {
 }
 
 const STAGE_HINTS: Record<IntentStage, string> = {
-  greeting: 'Saludo o apertura. Responde cálido y haz UNA pregunta de descubrimiento.',
+  greeting: 'Saludo o apertura. Responde cálido y corto, e invita a contar su necesidad con UNA frase (sin pregunta al final).',
   discovery_open:
-    'Cliente abrió tema de necesidad pero sin equipos concretos. Una pregunta de descubrimiento (típica) y luego avanza.',
+    'Cliente abrió tema de necesidad pero sin equipos concretos. Pídele lo que quiere mantener encendido con UNA frase (sin pregunta al final) y luego avanza.',
   equipment_listed:
     'Cliente ya enumeró equipos. APLICA "comprométete y expande": calcula con asunción 8-10h, recomienda con precio + link, NO hagas más preguntas de descubrimiento.',
   price_asked:

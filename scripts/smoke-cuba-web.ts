@@ -159,7 +159,13 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   check('Cuba style: no closing question rule', b.includes('NO termines con una pregunta'));
   check('Cuba example ends without a question', /\$115\. Se entregan a domicilio en 24 a 48 horas en La Habana y Mayabeque\."/.test(b));
   const solSrc = readFileSync('lib/anthropic.ts', 'utf8');
-  check('style tail overridden in Cuba chats', solSrc.includes('const finalStyleBlock = cubaActive') && solSrc.includes('${finalStyleBlock}'));
+  check('global style: no closing question (all of Sol)', solSrc.includes('SIN PREGUNTA AL FINAL (decisión del dueño 2026-12-17)'));
+  check('global style: 1 a 3 líneas, máximo DOS datos', solSrc.includes('1 a 3 líneas cortas') && solSrc.includes('máximo DOS datos'));
+  check('pay-link close has no question', solSrc.includes('SIN PREGUNTA AL FINAL (manda sobre') && !solSrc.includes('UNA sola pregunta por mensaje'));
+  const landing = readFileSync('lib/ad-landing.ts', 'utf8');
+  check('turn-1 directives: no question', !landing.includes('UNA pregunta de descubrimiento') && !landing.includes('pregunta suave de siguiente paso') && !landing.includes('soft next-step question'));
+  const cls = readFileSync('lib/classifier.ts', 'utf8');
+  check('classifier hints: no discovery question', !cls.includes('haz UNA pregunta de descubrimiento'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
