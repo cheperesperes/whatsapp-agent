@@ -1556,7 +1556,7 @@ export function formatReadingForPrompt(reading: CustomerProfileReading | null): 
 
   if (Array.isArray(reading.objection_themes) && reading.objection_themes.length > 0) {
     rows.push(
-      `• Objeciones vistas: ${reading.objection_themes.join(', ')} — adelántate y abórdalas sin que las repita.`
+      `• Objeciones vistas: ${reading.objection_themes.join(', ')} — si las vuelve a mencionar, respóndelas con datos; no las saques tú.`
     );
   }
 

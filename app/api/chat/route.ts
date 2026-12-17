@@ -215,7 +215,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       formatCompetitorStatsForPrompt(competitorStats);
 
     const intent = await classifyIntent(historyWithoutLast, message);
-    const intentHint = formatIntentHintForPrompt(intent);
+    const intentHint = formatIntentHintForPrompt(intent, {
+      returning: historyWithoutLast.some((m) => m.role === 'assistant'),
+    });
 
     const recentUserMsgs = [
       ...historyWithoutLast.filter((m) => m.role === 'user').slice(-4).map((m) => m.content),

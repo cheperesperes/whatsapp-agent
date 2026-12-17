@@ -236,8 +236,19 @@ check(
   postRecHint.includes('PROHIBIDO')
 );
 check(
-  'prior_rec=true → hint mentions allowed close phrasings',
-  postRecHint.includes('¿Lo ordenamos?')
+  'prior_rec=true → hint sends the link as a sentence, no closing question',
+  postRecHint.includes('Aquí lo puede pedir') && !postRecHint.includes('¿Lo ordenamos?')
+);
+// Returning "Hola" → greet back only (owner 2026-12-17: no overreach)
+const greet: IntentClassification = { ...postRec, stage: 'greeting', prior_assistant_recommended: false };
+check(
+  'returning greeting → greet back only, no pitch',
+  formatIntentHintForPrompt(greet, { returning: true }).includes('Hola de nuevo') &&
+    !formatIntentHintForPrompt(greet, { returning: true }).includes('invitar')
+);
+check(
+  'first greeting → may invite once',
+  formatIntentHintForPrompt(greet).includes('PRIMER mensaje')
 );
 check(
   'equipment list rendered comma-separated',
