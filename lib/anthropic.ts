@@ -73,13 +73,15 @@ export async function generateSolResponse(
   // salesmanship but must never override the tail hard rules (language lock,
   // pay-link flow, dynamic directives).
   learnedBehaviors = '',
-  // Tienda Cuba facts (lib/cuba-store.ts). WEBSITE CHAT ONLY — owner decision
-  // 2026-12-11 ("Website only no WhatsApp for Cuba"). Ignored on WhatsApp even
-  // if a caller passes it, so the WhatsApp Cuba filter below can never relax.
+  // Tienda Cuba facts (lib/cuba-store.ts). Website chat since 2026-12-11 and
+  // WhatsApp since 2026-12-17 (owner: same rules as the web chat, hand-off to
+  // the owner allowed). Callers pass it ONLY when the customer brought up Cuba;
+  // with an empty block every channel keeps the USA-only Cuba filter below.
   cubaStoreBlock = ''
 ): Promise<SolResponse> {
   const basePrompt = getAgentPrompt();
-  const cubaWeb = channelHint === 'web' && cubaStoreBlock.trim().length > 0;
+  const cubaActive = cubaStoreBlock.trim().length > 0;
+  const cubaWeb = channelHint === 'web' && cubaActive;
 
   // The language lock and first-contact directive land LAST, after FECHA,
   // so they're the final instructions the model reads before generating.
@@ -149,7 +151,7 @@ Cuando el cliente esté LISTO para comprar o pida un link de pago (ej.: "mándam
 === NO IGUALAMOS PRECIOS (decisión del dueño 2026-11-06) ===
 Vendemos al precio oficial de la marca (el mismo de su web). Si el cliente dice que lo vio más barato en otro lado: confirma que sea comparable (Wh y LiFePO4); si no lo es, explica la diferencia real; si lo es, NO regatees ni prometas ningún número — vende el valor (envío gratis desde Florida, soporte en español, garantía PECRON en EE.UU., Affirm a meses) y, si el precio es la barrera, ofrece el modelo en stock que sí le alcance. NUNCA emitas [[PRICEMATCH ...]] ni ofrezcas descuentos que no salgan de un cupón vigente del bloque de ofertas.`;
 
-  // Tienda Cuba chats (website only): the U.S. pay-link / Stripe / Affirm /
+  // Tienda Cuba chats (web + WhatsApp): the U.S. pay-link / Stripe / Affirm /
   // 30-day-return instructions above don't apply and only cause wrong answers
   // ("pague con PayPal o Affirm") — replace them with the Cuba pointer.
   const cubaPayBlock = `
@@ -176,7 +178,7 @@ ${customerProfilePrompt}
 ${competitorComparisons}
 ${learnedBehaviors ? `\n${learnedBehaviors}\n` : ''}${intentHint ? `\n${intentHint}\n` : ''}
 FECHA ACTUAL: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${cubaWeb ? cubaPayBlock : payLinkBlock}\n${channelBlock}\n${cubaWeb ? `${cubaStoreBlock}\n` : ''}${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
+${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${firstContactDirective}\n` : ''}${dynamicDirectives ? `\n${dynamicDirectives}\n` : ''}\n${cubaActive ? cubaPayBlock : payLinkBlock}\n${channelBlock}\n${cubaActive ? `${cubaStoreBlock}\n` : ''}${styleBlock}\n${languageLock ? `\n${languageReassert}\n` : ''}`;
 
   // ── Prompt caching ──────────────────────────────────────────────────────
   // Cache the big STABLE prefix (base prompt + catalog + KB) — identical across
@@ -266,10 +268,9 @@ ${languageLock ? `\n${languageLock}\n` : ''}${firstContactDirective ? `\n${first
   // Diacritics optional (á→a) to match un-accented model output.
   const CUBA_LEAK_RE =
     /\b(cuba|cubano|cubana|cubanos|cubanas|la\s+isla|(la\s+)?habana|holgu[ií]n|camag[üu]ey|matanzas|cienfuegos|guant[aá]namo|santa\s+clara|pinar\s+del\s+r[ií]o|provincia\s+de)\b/i;
-  // On WhatsApp (and on web chats with no Tienda Cuba block) the filter is
-  // unchanged. It is skipped ONLY on the website chat when the visitor brought
-  // up Cuba and the Tienda Cuba block was given (owner decision 2026-12-11).
-  if (!cubaWeb && CUBA_LEAK_RE.test(customerMessage)) {
+  // Skipped ONLY when the customer brought up Cuba and the Tienda Cuba block
+  // was given (web 2026-12-11, WhatsApp 2026-12-17). Every other chat keeps it.
+  if (!cubaActive && CUBA_LEAK_RE.test(customerMessage)) {
     console.warn('[sol] cuba leak detected in reply, replacing with USA-only template. Original (truncated):', customerMessage.slice(0, 200));
     const looksEnglish = /\b(I|the|you|your|we|ship|address|states|please)\b/i.test(customerMessage);
     customerMessage = looksEnglish

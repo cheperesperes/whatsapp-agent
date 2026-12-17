@@ -122,12 +122,31 @@ check('US price still matches', matchesAnyReference(399, ref.get('F1000LFP')!));
 check('Cuba-only SKU known, price matches', !!ref.get('OIKN-WR-BIN08-580') && matchesAnyReference(115, ref.get('OIKN-WR-BIN08-580')!));
 check('wrong price still flagged', !matchesAnyReference(250, ref.get('F1000LFP')!));
 
-// ── 8. WhatsApp path never passes the Cuba block ──
+// ── 8. WhatsApp path (owner decision 2026-12-17): Cuba block only when the
+// customer brought up Cuba AND the staged switch allows it (CUBA_WHATSAPP_ENABLED
+// or a test chat); the USA-only filter is skipped only when the block was given.
 const webhook = readFileSync('app/api/webhook/route.ts', 'utf8');
-check('webhook does not import cuba-store', !webhook.includes('cuba-store') && !webhook.includes('cubaStoreBlock'));
+check('webhook gates Cuba on the staged switch', webhook.includes("process.env.CUBA_WHATSAPP_ENABLED") && webhook.includes('conversation.is_test === true') && webhook.includes('cubaWhatsAppOn &&'));
+check('webhook builds the WhatsApp block', webhook.includes("formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp' })"));
+check('webhook skips PayPal pay-links in a Cuba chat', webhook.includes('if (!cubaActive) {'));
+check('webhook applies the business/resale decline', webhook.includes('enforceCubaBusinessRule(cubaUserTexts'));
+check('webhook forbids payment URLs in a Cuba chat', webhook.includes('forbidAllPaymentUrls: cubaActive'));
 const sol = readFileSync('lib/anthropic.ts', 'utf8');
-check("block only used when channelHint === 'web'", sol.includes("const cubaWeb = channelHint === 'web' && cubaStoreBlock.trim().length > 0;"));
-check('WhatsApp leak filter unchanged except web-Cuba skip', sol.includes('if (!cubaWeb && CUBA_LEAK_RE.test(customerMessage))'));
+check('block active only when given', sol.includes('const cubaActive = cubaStoreBlock.trim().length > 0;'));
+check('leak filter skipped only when the block was given', sol.includes('if (!cubaActive && CUBA_LEAK_RE.test(customerMessage))'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+
+// ── WhatsApp (owner decision 2026-12-17): same rules, hand-off allowed ──
+{
+  const wa = formatCubaStoreBlock(facts, { channel: 'whatsapp' });
+  check('WA block titled WHATSAPP', wa.includes('=== TIENDA CUBA — WHATSAPP'));
+  check('WA block says customer writes by WhatsApp', wa.includes('escribe por WhatsApp'));
+  check('WA block allows a hand-off', wa.includes('[HANDOFF: Tienda Cuba'));
+  check('WA block promises no time', wa.includes('lo antes posible') && wa.includes('Nunca prometas una hora'));
+  check('WA block keeps business/resale decline', wa.includes('No vendemos a negocios') && wa.includes('NO se pasa a un especialista'));
+  check('WA block has no "NO emitas [HANDOFF]"', !wa.includes('NO emitas [HANDOFF]'));
+  check('WA block keeps TropiPay-only payment', wa.includes('TropiPay') && wa.includes('NUNCA emitas [[PAYLINK]]'));
+  check('web block unchanged: no hand-off', block.includes('NO emitas [HANDOFF]') && block.includes('CHAT WEB'));
+}

@@ -161,7 +161,14 @@ function money(n: number): string {
 
 /** The prompt block (Spanish, like the base prompt; the language lock still
  * sets the reply language). Only lib/anthropic.ts injects it, only on 'web'. */
-export function formatCubaStoreBlock(f: CubaStoreFacts, opts: { onCubaPage?: boolean } = {}): string {
+export function formatCubaStoreBlock(
+  f: CubaStoreFacts,
+  opts: { onCubaPage?: boolean; channel?: 'web' | 'whatsapp' } = {},
+): string {
+  // WhatsApp (owner decision 2026-12-17): same Tienda Cuba rules as the web
+  // chat, but the specialist CAN take the chat over in this same thread, so a
+  // hand-off is allowed instead of pointing only to the email.
+  const onWhatsApp = opts.channel === 'whatsapp';
   const productLines = f.items
     .map((it) => {
       const st = it.status === 'pre_order' ? 'agotada, se vende en preorden' : 'disponible';
@@ -195,8 +202,10 @@ export function formatCubaStoreBlock(f: CubaStoreFacts, opts: { onCubaPage?: boo
   }
 
   return `
-=== TIENDA CUBA — SOLO CHAT WEB (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
-${opts.onCubaPage
+=== TIENDA CUBA — ${onWhatsApp ? 'WHATSAPP' : 'CHAT WEB'} (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
+${onWhatsApp
+    ? 'Este cliente escribe por WhatsApp y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'
+    : opts.onCubaPage
     ? 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) DESDE UNA PÁGINA DE LA TIENDA CUBA (oiikon.com/cuba). Da por hecho que pregunta por la Tienda Cuba —comprar desde fuera de Cuba para alguien que vive en Cuba— aunque no diga "Cuba": "¿cuánto tarda?", "¿cómo pago?", "¿qué me recomienda?" se responden con este bloque. Solo si dice claramente que el equipo es para su propia casa en EE.UU., usa la tienda normal de EE.UU.'
     : 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'} Responde SOLO con los datos de este bloque — nada de memoria.
 
@@ -224,7 +233,9 @@ Si es un regalo: se envía sin costo para quien recibe, su valor no supera $800 
 
 CÓMO RESPONDER:
 • La compra la hace el cliente en oiikon.com/cuba o en el link del producto de arriba. Para un pedido a Cuba NUNCA emitas [[PAYLINK]], NUNCA des un link oiikon.com/product/…, NUNCA hables de Zelle${f.zelleEnabled ? ' salvo lo dicho arriba' : ''}, transferencias o efectivo, y NUNCA pidas datos de tarjeta ni del carnet.
-• NO menciones WhatsApp ni ningún teléfono en temas de Cuba y NO emitas [HANDOFF]. Si preguntan algo que no está aquí: "No tengo ese dato confirmado" y ofrece ${CUBA_FAQ_URL} o el correo info@oiikon.com.
+${onWhatsApp
+    ? `• NO des ningún otro teléfono ni otro WhatsApp: el cliente ya está en el chat correcto. Si preguntan algo que no está aquí: "No tengo ese dato confirmado" y ofrece ${CUBA_FAQ_URL}. Si necesita una persona (un problema con su pedido o con el pago, o una pregunta que este bloque no responde y le importa para comprar), emite [HANDOFF: Tienda Cuba — motivo] y dile: "Un especialista le responde en este mismo chat lo antes posible." Nunca prometas una hora. Un pedido para un negocio o para revender NO se pasa a un especialista: se declina (ver CUMPLIMIENTO).`
+    : `• NO menciones WhatsApp ni ningún teléfono en temas de Cuba y NO emitas [HANDOFF]. Si preguntan algo que no está aquí: "No tengo ese dato confirmado" y ofrece ${CUBA_FAQ_URL} o el correo info@oiikon.com.`}
 • Las estaciones guardan energía (Wh) y encienden equipos (W); usa las specs del catálogo de esos mismos modelos, pero el PRECIO y la entrega son los de este bloque.
 • No compares con agencias ni con otras tiendas, y no prometas fechas fuera de estos plazos.
 • No digas "entrega incluida" en general: está incluida en los productos que salen por barco; los que ya están en Cuba pagan la entrega aparte (ver ENTREGA).`;
