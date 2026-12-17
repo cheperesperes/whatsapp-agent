@@ -243,14 +243,14 @@ export function formatFirstContactDirective(language: 'es' | 'en'): string {
       '=== TURN 1 · NEW CUSTOMER ===',
       'This is the customer\'s FIRST message. Open with a one-line intro ("Hi, I\'m Sol from Oiikon 👋").',
       'If they asked a concrete question (price, warranty, which model, etc.): answer it directly in 2–4 lines. For a price, never give a bare number — anchor it (was → now, amount saved) + free US shipping + 30-day returns, then a short next-step line (no question at the end).',
-      'If vague/generic: lead with the OUTCOME (what it solves and how it feels — "keep your fridge, lights and fans running through an outage, no gas or noise"), then ONE short invitation as a sentence, not a question ("Tell me what you want to keep running and I\'ll tell you which one fits"). Do NOT quote a price or send a buy-link unprompted, and never open with a bare question. No catalog dumps.',
+      'If vague/generic: lead with the OUTCOME (what it solves and how it feels — "keep your fridge, lights and fans running through an outage, no gas or noise"), then ONE short invitation as a sentence, not a question ("Tell me what you\'d like to know and I\'ll explain"). Do NOT quote a price or send a buy-link unprompted, and never open with a bare question. No catalog dumps.',
     ].join('\n');
   }
   return [
     '=== TURNO 1 · CLIENTE NUEVO ===',
     'Este es el PRIMER mensaje del cliente. Abre con una presentación de una línea ("Hola, soy Sol de Oiikon 👋").',
     'Si hizo una pregunta concreta (precio, garantía, qué modelo, etc.): respóndela directo en 2–4 líneas. Para un precio, nunca des un número solo — áncoralo (antes → ahora, cuánto ahorra) + envío gratis EE.UU. + 30 días de garantía, y cierra con una frase corta de siguiente paso (sin pregunta al final).',
-    'Si es vago/genérico: arranca con el RESULTADO (qué resuelve y cómo se siente — "mantenga su nevera, luces y ventiladores en un apagón, sin gasolina ni ruido"), luego UNA invitación corta como frase, no pregunta ("Dígame qué quiere mantener encendido y le digo cuál le conviene"). NO des precio ni link de compra sin que lo pidan, y nunca abras con una pregunta sola. Nada de volcar el catálogo.',
+    'Si es vago/genérico: arranca con el RESULTADO (qué resuelve y cómo se siente — "mantenga su nevera, luces y ventiladores en un apagón, sin gasolina ni ruido"), luego UNA invitación corta como frase, no pregunta ("Dígame qué le gustaría saber y se lo explico"). NO des precio ni link de compra sin que lo pidan, y nunca abras con una pregunta sola. Nada de volcar el catálogo.',
   ].join('\n');
 }
 
