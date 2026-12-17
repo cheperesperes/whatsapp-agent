@@ -13,6 +13,7 @@ import {
   parseMetaIncomingMessage,
   isMetaWebhookPayload,
 } from './whatsapp-meta';
+import { emailOperatorAlert } from './operator-alert';
 
 export type MessageChannel = 'whatsapp';
 export type MessageProvider = 'meta';
@@ -77,16 +78,20 @@ export async function sendHandoffAlert(
   reason: string,
   lastCustomerMessage: string,
 ): Promise<void> {
-  const alert = [
+  const lines = [
     '🚨 HANDOFF',
     `De: ${customerPhone}`,
     `Razón: ${reason}`,
     `Último mensaje: "${lastCustomerMessage}"`,
     '',
     `Responder "/bot ${customerPhone}" para devolver al AI.`,
-  ].join('\n');
+  ];
 
-  await sendWhatsAppMessage(operatorPhone, alert);
+  // Email backup FIRST and never throwing: the WhatsApp alert can be rejected
+  // later by Meta (131047, operator outside the 24h window), so the email is
+  // what guarantees the hand-off reaches a person.
+  await emailOperatorAlert(`Sol: cliente esperando (${customerPhone})`, lines);
+  await sendWhatsAppMessage(operatorPhone, lines.join('\n'));
 }
 
 export async function sendEscalatedMessageAlert(
@@ -95,6 +100,10 @@ export async function sendEscalatedMessageAlert(
   message: string,
 ): Promise<void> {
   const alert = `💬 Mensaje de cliente escalado (${customerPhone}):\n"${message}"`;
+  await emailOperatorAlert(`Sol: nuevo mensaje de cliente escalado (${customerPhone})`, [
+    `💬 Mensaje de cliente escalado (${customerPhone}):`,
+    `"${message}"`,
+  ]);
   await sendWhatsAppMessage(operatorPhone, alert);
 }
 

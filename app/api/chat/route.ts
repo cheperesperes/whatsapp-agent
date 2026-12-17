@@ -68,6 +68,7 @@ import { buildFirstContactDirective } from '@/lib/ad-landing';
 import { lookupOrderForCustomer, formatOrderForPrompt } from '@/lib/order-lookup';
 import { escalateConversation } from '@/lib/supabase';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { emailOperatorAlert } from '@/lib/operator-alert';
 import type { CustomerProfile, Message } from '@/lib/types';
 import {
   isCubaContext,
@@ -99,6 +100,9 @@ async function sendWebHandoffAlert(
     '',
     'Se le pidió continuar por WhatsApp (+1 561 698 8477); si escribe, el hilo llega aquí. Conversación en el panel: ' + info.conversationId,
   ].join('\n');
+  // Email backup first (never throws): the WhatsApp alert is rejected by Meta
+  // when the operator is outside the 24h window (131047).
+  await emailOperatorAlert(`Sol: cliente de la web esperando (${info.displayName ?? 'sin nombre'})`, alert.split('\n'));
   await sendWhatsAppMessage(operatorPhone, alert);
 }
 
