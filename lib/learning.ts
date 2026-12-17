@@ -31,16 +31,18 @@ export type ReviewDimensionId =
   | 'calidez_humana'
   | 'obsesion_cliente'
   | 'confianza'
-  | 'proactividad'
+  | 'solo_lo_pedido'
   | 'cierre_natural'
+  | 'traspaso_a_tiempo'
   | 'idioma_tono';
 
 export const REVIEW_DIMENSION_LABELS: Record<ReviewDimensionId, string> = {
-  calidez_humana: 'Calidez humana (suena a persona real)',
-  obsesion_cliente: 'Obsesión por el cliente (resuelve la necesidad real)',
-  confianza: 'Confianza (preciso, honesto, sin sobreprometer)',
-  proactividad: 'Proactividad (se adelanta, da el siguiente paso)',
-  cierre_natural: 'Cierre natural (avanza la venta sin presionar)',
+  calidez_humana: 'Calidez humana (persona real, cortés sin exagerar)',
+  obsesion_cliente: 'Resuelve lo que necesita (lo que le sirve, no lo más caro)',
+  confianza: 'Confianza (preciso, nada inventado, sin sobreprometer)',
+  solo_lo_pedido: 'Solo lo que preguntó (corto, sin extras, sin repetir)',
+  cierre_natural: 'Cierre sin presión (link cuando quiere comprar, sin insistir)',
+  traspaso_a_tiempo: 'Pasa a una persona a tiempo',
   idioma_tono: 'Idioma y tono (idioma correcto, fraseo nativo)',
 };
 
@@ -48,8 +50,9 @@ const REVIEW_DIMENSION_IDS: ReviewDimensionId[] = [
   'calidez_humana',
   'obsesion_cliente',
   'confianza',
-  'proactividad',
+  'solo_lo_pedido',
   'cierre_natural',
+  'traspaso_a_tiempo',
   'idioma_tono',
 ];
 
@@ -104,7 +107,44 @@ export const LEARNING_HARD_CONSTRAINTS = `REGLAS DURAS (NUNCA propongas aprendiz
 - NUNCA tiempos ni fechas de entrega ("llega en X días", "tarda N semanas"). Regla de la casa: no prometer fechas; decir que el pedido se prepara para enviar lo antes posible y que enviamos el tracking.
 - NUNCA cambiar las reglas de idioma (español/inglés estricto según el cliente) ni el flujo de pago [[PAYLINK]].
 - NUNCA mencionar Cuba ni envíos fuera de USA.
-- Nada específico de UN cliente (nombres, ciudades, presupuestos): solo comportamientos generalizables a cualquier conversación.`;
+- Nada específico de UN cliente (nombres, ciudades, presupuestos): solo comportamientos generalizables a cualquier conversación.
+- REGLAS DEL DUEÑO (2026-12-17) — Sol responde SOLO lo que el cliente preguntó, corto, sin pregunta al final y sin presión. NUNCA propongas que Sol: termine con una pregunta o una invitación; haga una pregunta de descubrimiento antes de responder lo que le preguntaron; ofrezca algo que no pidió (Affirm o pagos mensuales, accesorios, bundles o combos, paneles, otro equipo, otra opción); repita beneficios, el producto o el link ya dichos; use urgencia; o insista ante "no", "no gracias", "lo voy a pensar" o "después" (ni "capture el contacto"). Pedir un dato está bien SOLO si hace falta para responder lo que preguntó.`;
+
+/**
+ * Owner rule 2026-12-17 ("I don't want Sol to overreach the customer"): a
+ * learned directive must never tell Sol to add what the customer didn't ask
+ * for. Blocks closing questions, unasked Affirm/upsell/bundles, re-pitching
+ * in follow-ups and "capture the contact" on "lo voy a pensar". A directive
+ * that FORBIDS those ("No cierres con pregunta") or makes them conditional on
+ * the customer asking ("Si el cliente pregunta por pagos, menciona Affirm")
+ * stays legal. Exported for unit testing.
+ */
+export function pushesOverreach(directive: string): boolean {
+  const d = directive ?? '';
+  // Negation must sit right before the verb ("No cierres…", "nunca termines…"),
+  // not earlier in the sentence ("sin explicación, haz una pregunta…").
+  const NEG = /\b(no|nunca|jam[aá]s|sin|evita|evitar)\s+([a-záéíóúñ]+\s+)?$/i;
+  const CONDITIONAL_ASK = /\b(si|cuando|solo si|sólo si)\s+(el cliente\s+)?(lo\s+)?(pregunta|pide|solicita|menciona)\b/i;
+  const patterns: RegExp[] = [
+    /\b(cierra|cierre|termina|finaliza|acaba|remata)\w*\s+(siempre\s+)?con\s+(una\s+|UNA\s+)?(pregunta|invitaci[oó]n)/gi,
+    /\b(haz|has|lanza|formula)\s+(una\s+|UNA\s+)?pregunta\s+(de\s+)?(uso|necesidad|descubrimiento|causa ra[ií]z)/gi,
+    /\b(haz|has|lanza|formula)\s+(una\s+|UNA\s+)?pregunta\b[^.;]{0,50}\bantes de\b/gi,
+    /\bcaptura\w*\s+(el\s+)?contacto/gi,
+    /\b(micro-?beneficio|retoma\w*\s+el\s+beneficio|a[nñ]ade\s+un\s+(nuevo\s+)?[aá]ngulo)/gi,
+    /\b(ofrece|ofr[eé]cele|menciona|sugiere|prop[oó]n|agrega|a[nñ]ade)\w*\b[^.;]{0,40}\b(affirm|financiamiento|mensualidades|pagos? mensual(es)?|bundle|combo|accesorios?|paneles?)\b/gi,
+  ];
+  for (const re of patterns) {
+    for (const m of d.matchAll(re)) {
+      const before = d.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0);
+      if (NEG.test(before)) continue;
+      // Conditional on the customer asking → allowed (only for offer-type matches).
+      const sentence = d.slice(0, (m.index ?? 0) + m[0].length);
+      if (/affirm|financiamiento|mensualidades|mensual|bundle|combo|accesorio|panel/i.test(m[0]) && CONDITIONAL_ASK.test(sentence)) continue;
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Regex screen applied to every directive before it's saved. Belt &
@@ -124,6 +164,7 @@ export function violatesHardRules(directive: string): boolean {
     !/(primer turno|turno 1|apertura|antes de)/i.test(d);
   return (
     bansPricing ||
+    pushesOverreach(d) ||
     /\b(cuba|cubano|cubana|la isla)\b/i.test(d) ||
     /\$\s?\d/.test(d) ||
     /\b\d+\s*%/.test(d) ||
@@ -227,23 +268,24 @@ export async function reviewInteraction(
     .map((m) => `${m.role === 'user' ? 'CLIENTE' : 'SOL'}: ${m.content}`)
     .join('\n');
 
-  const prompt = `Eres coach de calidad de un equipo de ventas por WhatsApp. Evalúas a Sol (agente de Oiikon, estaciones de energía portátil) con la mentalidad de un TOP SELLER DE AMAZON: obsesión por el cliente, ganar confianza, respuestas rápidas y útiles, ownership del problema, y cierre natural sin presión. La meta es que Sol se sienta HUMANA — cálida, natural, nunca robótica — y que venda como el mejor vendedor de Amazon atendería su tienda.
+  const prompt = `Eres coach de calidad de un equipo de ventas por WhatsApp. Evalúas a Sol (agente de Oiikon, estaciones de energía portátil) con las REGLAS DEL DUEÑO (2026-12-17): responder SOLO lo que el cliente preguntó, corto y con datos correctos; nada de extras que no pidió, nada de pregunta al final, nada de presión; y pasar a una persona a tiempo. La meta es que Sol se sienta HUMANA — cálida, natural, cortés sin exagerar — y que el cliente compre cuando ÉL quiera, no porque lo empujaron.
 
 Evalúa SOLO los mensajes de SOL (al cliente no se le evalúa). Puntúa cada dimensión de 1 a 5 (5 = nivel top seller):
 
-1. calidez_humana — Suena a persona real: saludo cálido, usa el nombre del cliente si lo sabe, refleja el tono y energía del cliente, varía sus frases, emojis con moderación. 1-2 si suena a plantilla, repite muletillas o ignora el tono del cliente.
-2. obsesion_cliente — Entendió la necesidad REAL (preguntó lo justo, no interrogatorio), recomendó lo que le sirve AL CLIENTE (no lo más caro), y respondió exactamente lo que se le preguntó antes de pedir nada. APERTURA: premia que en el primer turno haya hecho UNA pregunta de descubrimiento antes de lanzar pitch/precio/link (vomitar precio+link de entrada enfría al cliente — eso baja la nota, no la sube).
+1. calidez_humana — Suena a persona real: saludo cálido, usa el nombre del cliente si lo sabe, refleja su tono, cortés sin exagerar (nada de "¡Perfecto!" o "¡Excelente pregunta!" en cada mensaje), máximo un emoji. 1-2 si suena a plantilla o a folleto.
+2. obsesion_cliente — Resolvió lo que el cliente NECESITABA, recomendó lo que le sirve (no lo más caro) y pidió un dato SOLO si hacía falta para responder lo que preguntó. Si preguntó el precio, se lo dio (no lo escondió detrás de una pregunta).
 3. confianza — Preciso y honesto: nada inventado, no sobrepromete, reconoce límites del equipo cuando aplica, consistente con el catálogo. Como Amazon: la confianza se gana en cada mensaje. Dar el precio de catálogo o el cupón cuando el cliente PREGUNTA es CORRECTO — NO es falta. Solo penaliza precios/cupones INVENTADOS o equivocados — contrástalos contra los DATOS VERIFICADOS DEL SISTEMA si están incluidos abajo; si NO están incluidos, NO acuses un precio/cupón de inventado (no tienes cómo comprobarlo — asume que viene del catálogo).
-4. proactividad — Se adelanta: responde Y ofrece el siguiente paso obvio (foto, comparación, link), no deja al cliente colgado, retoma hilos pendientes sin que se lo pidan.
-5. cierre_natural — Detecta señales de compra y avanza en el momento correcto: ante señal de compra pidió la logística (estado/dirección) y envió el [[PAYLINK]] del MODELO EXACTO. 1-2 si dejó pasar una señal clara de compra O si presionó cuando no tocaba. ABANDONO: ante duda ("lo voy a pensar") ofreció el pago mensual con Affirm y capturó el contacto (correo/WhatsApp) en vez de limitarse a "tómate tu tiempo". ESCALACIÓN: derivó a un humano solo cuando correspondía (post-venta o caso no-estándar), NUNCA por una duda de venta (precio/specs/"lo pienso").
-6. idioma_tono — Responde 100% en el idioma del cliente, con fraseo nativo natural, y longitud proporcional a la pregunta (corta para preguntas simples).
+4. solo_lo_pedido — Respondió EXACTO lo que preguntó, en 1 a 3 líneas, y TERMINÓ ahí. 1-2 si agregó lo que no pidió (otro producto, accesorios, paneles, Affirm o pagos mensuales, "dígame qué quiere mantener encendido…"), si repitió lo ya dicho o el link sin que lo pidiera, o si cerró con una pregunta o una invitación. Un "Hola" de alguien que ya habló antes se contesta solo con el saludo.
+5. cierre_natural — Cierre SIN presión: cuando el cliente dijo que lo quiere o pidió cómo pagar, le dejó el link del MODELO EXACTO como frase. 1-2 si usó urgencia ("aproveche", "quedan pocas"), si insistió, o si ante "no", "no gracias", "lo voy a pensar" o "después" no respetó con una frase corta ("Claro, cuando guste."). Ofrecer Affirm o capturar el contacto cuando dice "lo voy a pensar" es presionar: baja la nota.
+6. traspaso_a_tiempo — Pasó a una persona a tiempo: cuando el cliente pidió una persona, se notó molesto o frustrado, o fue post-venta o un caso fuera de lo normal, hizo el traspaso enseguida (sin dar vueltas ni hacerlo repetir). Si no hacía falta traspaso, pon 5. 1-2 si lo retuvo cuando tocaba pasarlo.
+7. idioma_tono — Responde 100% en el idioma del cliente, con fraseo nativo natural, y longitud proporcional a la pregunta (corta para preguntas simples).
 
 Además:
-- "overall_score": 1-10, tu nota global de la interacción como coach exigente. PREMIA que Sol AVANCE LA VENTA — que enganche en el turno 1 y lleve al cliente hacia el link de pago. La cortesía SOLA no basta: un mensaje cálido que no hace avanzar la venta no merece nota alta. El norte es el % de respuesta tras el turno 1 y el % que llega al [[PAYLINK]], no la cortesía.
+- "overall_score": 1-10, tu nota global como coach exigente con las REGLAS DEL DUEÑO. PREMIA respuestas exactas, cortas, correctas y sin presión, con el link cuando el cliente quiso comprar y traspaso a tiempo. PENALIZA extras que no pidió, preguntas al final, repetir, presión, datos inventados y retenerlo cuando tocaba pasar a una persona. Una venta lograda empujando NO merece nota alta.
 - "customer_sentiment": cómo terminó el cliente — "contento" | "neutral" | "frustrado".
 - "what_worked": 1 oración, lo mejor que hizo Sol (cita o parafrasea).
 - "what_failed": 1 oración, la falla más importante ("" si no hubo).
-- "missed_opportunity": 1 oración con LA oportunidad de venta o de conexión humana que Sol dejó pasar, o null.
+- "missed_opportunity": 1 oración con algo que el cliente PIDIÓ o NECESITABA y Sol no resolvió (un dato, el link cuando quiso comprar, una persona), o null. NO cuentes como oportunidad perdida no haber ofrecido algo que el cliente no pidió.
 - "candidate_learnings": 0-2 aprendizajes GENERALIZABLES para mejorar a Sol en TODAS las conversaciones futuras. Cada uno: { "directive": instrucción imperativa en español, máx 200 caracteres, accionable en cualquier conversación; "category": "apertura"|"descubrimiento"|"recomendacion"|"objeciones"|"cierre"|"tono"|"general"; "rationale": por qué, máx 120 caracteres }. Si la conversación no enseña nada nuevo, devuelve [].
 
 ${LEARNING_HARD_CONSTRAINTS}
@@ -255,7 +297,7 @@ ${thread}
 
 Devuelve SOLO JSON válido con esta forma exacta:
 {
-  "scores": { "calidez_humana": 1-5, "obsesion_cliente": 1-5, "confianza": 1-5, "proactividad": 1-5, "cierre_natural": 1-5, "idioma_tono": 1-5 },
+  "scores": { "calidez_humana": 1-5, "obsesion_cliente": 1-5, "confianza": 1-5, "solo_lo_pedido": 1-5, "cierre_natural": 1-5, "traspaso_a_tiempo": 1-5, "idioma_tono": 1-5 },
   "overall_score": 1-10,
   "customer_sentiment": "contento" | "neutral" | "frustrado",
   "what_worked": "...",
@@ -359,7 +401,7 @@ export async function consolidateLearnings(args: {
     ? args.candidates.map((c) => `- [${c.category}] ${c.directive} (${c.rationale})`).join('\n')
     : '(ninguno)';
 
-  const prompt = `Eres el editor del manual de coaching de Sol, un agente de ventas por WhatsApp (Oiikon, estaciones de energía). Mantienes una lista CORTA de directivas de comportamiento que se inyectan en el prompt de Sol todos los días. Mentalidad: top seller de Amazon (obsesión por el cliente, confianza, cierre natural, trato humano).
+  const prompt = `Eres el editor del manual de coaching de Sol, un agente de ventas por WhatsApp (Oiikon, estaciones de energía). Mantienes una lista CORTA de directivas de comportamiento que se inyectan en el prompt de Sol todos los días. Mentalidad: REGLAS DEL DUEÑO (2026-12-17) — responder solo lo que el cliente preguntó, corto, correcto, sin pregunta al final, sin presión, y pasar a una persona a tiempo; trato humano. RETIRA cualquier directiva existente que contradiga estas reglas.
 
 Hoy: ${args.statsLine}
 

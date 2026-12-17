@@ -12,8 +12,9 @@ const DIMENSION_IDS: ReviewDimensionId[] = [
   'calidez_humana',
   'obsesion_cliente',
   'confianza',
-  'proactividad',
+  'solo_lo_pedido',
   'cierre_natural',
+  'traspaso_a_tiempo',
   'idioma_tono',
 ];
 
