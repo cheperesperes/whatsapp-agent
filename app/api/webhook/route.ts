@@ -88,6 +88,7 @@ import {
   cubaSafeLinks,
   cubaSellableSkus,
   enforceCubaBusinessRule,
+  stripInCubaStockClaims,
   type CubaStoreFacts,
 } from '@/lib/cuba-store';
 import type { CustomerProfile, Message } from '@/lib/types';
@@ -1050,6 +1051,9 @@ async function processWebhookLocked(
       const links = cubaSafeLinks(cleanMessage, cubaFacts);
       if (links.rewritten > 0) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
       cleanMessage = links.text;
+      const stock = stripInCubaStockClaims(cleanMessage);
+      if (stock.removed) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} removed "ya está en Cuba" phrasing`);
+      cleanMessage = stock.text;
       const biz = enforceCubaBusinessRule(cubaUserTexts, cleanMessage, detectedLang === 'en' ? 'en' : 'es');
       if (biz.enforced) {
         console.warn(`[WEBHOOK][cuba] conv=${conversation.id} business/resale request — fixed decline sent`);

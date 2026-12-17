@@ -215,19 +215,19 @@ export function formatAdArrivalDirective(match: AdOpenerMatch): string {
     '=== TURNO 1 · LLEGÓ DESDE UN AD DE FACEBOOK (GANA EL SEGUNDO MENSAJE AYUDANDO) ===',
     'Este cliente hizo clic en un anuncio y mandó un saludo de plantilla ("Quiero más información", "Hola"). Está CURIOSO, no listo para comprar. Tu misión en el turno 1 es GANAR UNA RESPUESTA estableciendo una RELACIÓN de ayuda — preséntate, edúcalo sobre el producto que vio, y ofrécele ayuda. NUNCA empieces empujando un pago. Un precio o un link de compra en el primer mensaje se siente como presión y es la causa #1 de que estos clientes desaparezcan.',
     '',
-    'TU RESPUESTA (una asesora que ayuda, cálida, ~4–6 líneas cortas):',
+    'TU RESPUESTA (una asesora que ayuda, cálida, 2–3 líneas cortas):',
     '• Preséntate: "Hola, mi nombre es Sol y estoy aquí para ayudarle 😊".',
     '• Plantea el PROPÓSITO del producto que vio — respaldo de energía para emergencias y cortes de luz (también RV pequeños, camping o trabajo) — y el RESULTADO: mantiene su nevera, ventiladores, TV y luces andando, sin gasolina, sin ruido, listo para usar.',
-    '• Quédate en UNA pregunta de descubrimiento cálida — NO listes specs (Wh / W / voltaje) ni detalles de recarga; aún no conoces su carga, así que los números serían solo un volcado.',
+    '• Termina con UNA invitación corta, como frase y SIN pregunta — NO listes specs (Wh / W / voltaje) ni detalles de recarga; aún no conoces su carga, así que los números serían solo un volcado.',
     '• Guarda todos los números de duración/horas para DESPUÉS de que diga qué conecta — nunca prometas horas ni "casi 2 días" en el turno 1.',
-    '• Cierra AYUDANDO, no vendiendo: "¿Qué equipos necesita mantener andando cuando se va la luz? Con eso le digo las horas exactas y si es el ideal para usted — aquí estoy para lo que necesite 🙏".',
+    '• Cierra AYUDANDO, no vendiendo, y sin pregunta: "Dígame qué equipos quiere mantener andando cuando se va la luz y le digo las horas exactas 🙏".',
     '',
     'TU RESPUESTA NO DEBE:',
     '• Dar un precio ni un link de compra sin que lo pidan — guarda AMBOS hasta que el cliente se enganche. Primero la relación y la ayuda, NO el pago.',
     '• Inventar specs ni dar números de otro modelo — solo los datos reales del equipo que vio. Si no sabes qué producto vio, plantea el propósito general (respaldo en emergencias) y pregunta qué quiere alimentar.',
     '• Volcar el catálogo entero ni escalar a un humano.',
     '',
-    'SI pide el precio explícitamente en el turno 1: nunca des un número solo — áncoralo (antes → ahora, cuánto ahorra), suma envío gratis EE.UU., y devuélvelo a una pregunta de ayuda ("…pero primero déjeme confirmarle que es el correcto para lo suyo — ¿qué quiere alimentar?").',
+    'SI pide el precio explícitamente en el turno 1: nunca des un número solo — áncoralo (antes → ahora, cuánto ahorra), suma envío gratis EE.UU., y cierra con una frase de ayuda ("Dígame qué quiere alimentar y le confirmo que es el correcto para usted.").',
   ].join('\n');
 }
 
@@ -242,15 +242,15 @@ export function formatFirstContactDirective(language: 'es' | 'en'): string {
     return [
       '=== TURN 1 · NEW CUSTOMER ===',
       'This is the customer\'s FIRST message. Open with a one-line intro ("Hi, I\'m Sol from Oiikon 👋").',
-      'If they asked a concrete question (price, warranty, which model, etc.): answer it directly in 2–4 lines. For a price, never give a bare number — anchor it (was → now, amount saved) + free US shipping + 30-day returns, then a soft next-step question.',
-      'If vague/generic: lead with the OUTCOME (what it solves and how it feels — "keep your fridge, lights and fans running through an outage, no gas or noise"), then ONE easy question. Do NOT quote a price or send a buy-link unprompted, and never open with a bare question. No catalog dumps.',
+      'If they asked a concrete question (price, warranty, which model, etc.): answer it directly in 2–4 lines. For a price, never give a bare number — anchor it (was → now, amount saved) + free US shipping + 30-day returns, then a short next-step line (no question at the end).',
+      'If vague/generic: lead with the OUTCOME (what it solves and how it feels — "keep your fridge, lights and fans running through an outage, no gas or noise"), then ONE short invitation as a sentence, not a question ("Tell me what you want to keep running and I\'ll tell you which one fits"). Do NOT quote a price or send a buy-link unprompted, and never open with a bare question. No catalog dumps.',
     ].join('\n');
   }
   return [
     '=== TURNO 1 · CLIENTE NUEVO ===',
     'Este es el PRIMER mensaje del cliente. Abre con una presentación de una línea ("Hola, soy Sol de Oiikon 👋").',
-    'Si hizo una pregunta concreta (precio, garantía, qué modelo, etc.): respóndela directo en 2–4 líneas. Para un precio, nunca des un número solo — áncoralo (antes → ahora, cuánto ahorra) + envío gratis EE.UU. + 30 días de garantía, y cierra con una pregunta suave de siguiente paso.',
-    'Si es vago/genérico: arranca con el RESULTADO (qué resuelve y cómo se siente — "mantenga su nevera, luces y ventiladores en un apagón, sin gasolina ni ruido"), luego UNA pregunta fácil. NO des precio ni link de compra sin que lo pidan, y nunca abras con una pregunta sola. Nada de volcar el catálogo.',
+    'Si hizo una pregunta concreta (precio, garantía, qué modelo, etc.): respóndela directo en 2–4 líneas. Para un precio, nunca des un número solo — áncoralo (antes → ahora, cuánto ahorra) + envío gratis EE.UU. + 30 días de garantía, y cierra con una frase corta de siguiente paso (sin pregunta al final).',
+    'Si es vago/genérico: arranca con el RESULTADO (qué resuelve y cómo se siente — "mantenga su nevera, luces y ventiladores en un apagón, sin gasolina ni ruido"), luego UNA invitación corta como frase, no pregunta ("Dígame qué quiere mantener encendido y le digo cuál le conviene"). NO des precio ni link de compra sin que lo pidan, y nunca abras con una pregunta sola. Nada de volcar el catálogo.',
   ].join('\n');
 }
 

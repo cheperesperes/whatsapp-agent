@@ -3,6 +3,7 @@
  * Run with: npx tsx scripts/smoke-cuba-web.ts
  * Pure functions only — no Supabase, no Anthropic key needed.
  */
+import { stripInCubaStockClaims } from '../lib/cuba-store';
 import { thinkingOff } from '../lib/models';
 import {
   isCubaContext,
@@ -134,6 +135,38 @@ check('webhook forbids payment URLs in a Cuba chat', webhook.includes('forbidAll
 const sol = readFileSync('lib/anthropic.ts', 'utf8');
 check('block active only when given', sol.includes('const cubaActive = cubaStoreBlock.trim().length > 0;'));
 check('leak filter skipped only when the block was given', sol.includes('if (!cubaActive && CUBA_LEAK_RE.test(customerMessage))'));
+
+
+// ── Owner 2026-12-17: no "ya está en Cuba", no "tienda aparte", short human replies ──
+{
+  const b = formatCubaStoreBlock(facts, { channel: 'whatsapp' });
+  check('block never feeds "ya está en Cuba"', !/ya est[aá] en Cuba/i.test(b.replace(/NUNCA digas que un producto "ya está en Cuba"/, '')));
+  check('block never feeds "tienda aparte"', !/tienda aparte/i.test(b));
+  check('block has the human style rules', b.includes('ESTILO EN TEMAS DE CUBA') && b.includes('Máximo DOS datos'));
+  const r1 = stripInCubaStockClaims('El panel cuesta $115.00 y ya está en Cuba: llega en 24 a 48 horas.');
+  check('strip: "y ya está en Cuba:" → "y llega"', r1.removed && r1.text === 'El panel cuesta $115.00 y llega en 24 a 48 horas.');
+  const r2 = stripInCubaStockClaims('Ya está en Cuba: llega en 24 a 48 horas.');
+  check('strip: sentence start', r2.text === 'Llega en 24 a 48 horas.');
+  const r3 = stripInCubaStockClaims('Las estaciones salen por barco a cualquier provincia.');
+  check('strip: untouched text stays', !r3.removed);
+  const wh = readFileSync('app/api/webhook/route.ts', 'utf8');
+  const ch = readFileSync('app/api/chat/route.ts', 'utf8');
+  check('both chats apply the strip', wh.includes('stripInCubaStockClaims(cleanMessage)') && ch.includes('stripInCubaStockClaims(rawCleanText)'));
+}
+
+{
+  const b = formatCubaStoreBlock(facts, { channel: 'whatsapp' });
+  check('Cuba style: no closing question rule', b.includes('NO termines con una pregunta'));
+  check('Cuba example ends without a question', /\$115\. Se entregan a domicilio en 24 a 48 horas en La Habana y Mayabeque\."/.test(b));
+  const solSrc = readFileSync('lib/anthropic.ts', 'utf8');
+  check('global style: no closing question (all of Sol)', solSrc.includes('SIN PREGUNTA AL FINAL (decisión del dueño 2026-12-17)'));
+  check('global style: 1 a 3 líneas, máximo DOS datos', solSrc.includes('1 a 3 líneas cortas') && solSrc.includes('máximo DOS datos'));
+  check('pay-link close has no question', solSrc.includes('SIN PREGUNTA AL FINAL (manda sobre') && !solSrc.includes('UNA sola pregunta por mensaje'));
+  const landing = readFileSync('lib/ad-landing.ts', 'utf8');
+  check('turn-1 directives: no question', !landing.includes('UNA pregunta de descubrimiento') && !landing.includes('pregunta suave de siguiente paso') && !landing.includes('soft next-step question'));
+  const cls = readFileSync('lib/classifier.ts', 'utf8');
+  check('classifier hints: no discovery question', !cls.includes('haz UNA pregunta de descubrimiento'));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

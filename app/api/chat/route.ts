@@ -78,6 +78,7 @@ import {
   stripWhatsAppForCuba,
   cubaSellableSkus,
   enforceCubaBusinessRule,
+  stripInCubaStockClaims,
   CUBA_FAQ_URL,
   type CubaStoreFacts,
 } from '@/lib/cuba-store';
@@ -363,6 +364,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const wa = stripWhatsAppForCuba(links.text, detectedLang === 'en' ? 'en' : 'es');
       if (wa.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed WhatsApp/phone mention`);
       rawCleanText = wa.text;
+      const stock = stripInCubaStockClaims(rawCleanText);
+      if (stock.removed) console.warn(`[chat][cuba] conv=${conversation.id} removed "ya está en Cuba" phrasing`);
+      rawCleanText = stock.text;
       if (!rawCleanText.trim()) {
         rawCleanText =
           detectedLang === 'en'

@@ -197,17 +197,17 @@ export function formatCubaStoreBlock(
       ? `entrega a domicilio ${money(f.inCubaFee)} por cada 3 paneles (otros productos: ${money(f.inCubaFee)} por unidad)`
       : 'el costo de entrega se ve en el checkout';
     deliveryLines.push(
-      `• ${near.map((i) => i.name).join(', ')}: ya está en Cuba; llega en ${IN_CUBA_DELIVERY_TIME}, solo en ${IN_CUBA_PROVINCES.join(' y ')} (todos sus municipios); ${feeTxt}. A otras provincias NO se entrega: dilo así de claro.`
+      `• ${near.map((i) => i.name).join(', ')}: se entrega en ${IN_CUBA_DELIVERY_TIME}, solo en ${IN_CUBA_PROVINCES.join(' y ')} (todos sus municipios); ${feeTxt}. A otras provincias NO se entrega: dilo así de claro.`
     );
   }
 
   return `
 === TIENDA CUBA — ${onWhatsApp ? 'WHATSAPP' : 'CHAT WEB'} (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
 ${onWhatsApp
-    ? 'Este cliente escribe por WhatsApp y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'
+    ? 'Este cliente escribe por WhatsApp y habló de Cuba. Lo que se compra para entregar en Cuba se pide en oiikon.com/cuba (dato interno: no le expliques al cliente cómo está organizada la tienda; responde directo). Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'
     : opts.onCubaPage
     ? 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) DESDE UNA PÁGINA DE LA TIENDA CUBA (oiikon.com/cuba). Da por hecho que pregunta por la Tienda Cuba —comprar desde fuera de Cuba para alguien que vive en Cuba— aunque no diga "Cuba": "¿cuánto tarda?", "¿cómo pago?", "¿qué me recomienda?" se responden con este bloque. Solo si dice claramente que el equipo es para su propia casa en EE.UU., usa la tienda normal de EE.UU.'
-    : 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Oiikon tiene una tienda aparte para comprar desde fuera de Cuba y entregar en Cuba: oiikon.com/cuba. Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'} Responde SOLO con los datos de este bloque — nada de memoria.
+    : 'Este visitante escribe en el chat de oiikon.com (NO es WhatsApp) y habló de Cuba. Lo que se compra para entregar en Cuba se pide en oiikon.com/cuba (dato interno: no le expliques al cliente cómo está organizada la tienda; responde directo). Usa este bloque SOLO si la persona quiere comprar para alguien que vive en Cuba. Si el equipo es para su propia casa en EE.UU., sigue con la tienda normal de EE.UU. y no uses este bloque.'} Responde SOLO con los datos de este bloque — nada de memoria.
 
 QUIÉN PUEDE COMPRAR: una persona de 18 años o más, con dirección en EE.UU. y licencia de conducir, pasaporte o ID estatal. Compra para una persona que vive en Cuba (una persona, no un negocio ni una entidad), para su uso personal o el de su familia inmediata. Si quien escribe está en Cuba: dile con cariño que la compra la hace un familiar o amigo con dirección en EE.UU., en oiikon.com/cuba.
 
@@ -238,7 +238,18 @@ ${onWhatsApp
     : `• NO menciones WhatsApp ni ningún teléfono en temas de Cuba y NO emitas [HANDOFF]. Si preguntan algo que no está aquí: "No tengo ese dato confirmado" y ofrece ${CUBA_FAQ_URL} o el correo info@oiikon.com.`}
 • Las estaciones guardan energía (Wh) y encienden equipos (W); usa las specs del catálogo de esos mismos modelos, pero el PRECIO y la entrega son los de este bloque.
 • No compares con agencias ni con otras tiendas, y no prometas fechas fuera de estos plazos.
-• No digas "entrega incluida" en general: está incluida en los productos que salen por barco; los que ya están en Cuba pagan la entrega aparte (ver ENTREGA).`;
+• No digas "entrega incluida" en general: está incluida en los productos que salen por barco; los que se entregan en 24 a 48 horas pagan la entrega aparte (ver ENTREGA).
+• NUNCA digas que un producto "ya está en Cuba", "lo tenemos en Cuba", ni hables de almacén, inventario o stock en Cuba. Di solo cuándo llega y a dónde.
+
+ESTILO EN TEMAS DE CUBA (decisión del dueño 2026-12-17 — manda sobre el largo de cualquier ejemplo de arriba):
+• Habla como una persona por WhatsApp: responde SOLO lo que preguntó, en 1 a 3 líneas cortas.
+• Máximo DOS datos por mensaje (por ejemplo precio y cuándo llega). Lo demás, cuando lo pregunten.
+• No expliques cómo funciona la tienda ni repitas reglas (pago, carnet, declaración, venta final) si no las preguntó; dilas cuando la persona va a comprar o pregunta.
+• Si la entrega depende de la provincia y no la sabes, pregúntala antes de explicar opciones de varios productos.
+• El link solo cuando la persona muestra interés en comprar o lo pide.
+• NO termines con una pregunta (decisión del dueño 2026-12-17). Si te falta un dato, como la provincia, pídelo como frase: "Dígame en qué provincia vive su familia y le confirmo la entrega."
+• Habla del producto como lo diría una persona ("paneles solares de 590 watts", "una planta eléctrica PECRON de 1500 watts"), no con la ficha técnica; la marca y el modelo solo si los pregunta o va a comprar.
+Ejemplo (estilo pedido por el dueño) — Cliente: "¿Venden paneles solares para Cuba?" → "Sí, tenemos paneles solares de 590 watts con un precio de $115. Se entregan a domicilio en 24 a 48 horas en La Habana y Mayabeque."`;
 }
 
 /**
@@ -299,6 +310,24 @@ export function stripWhatsAppForCuba(reply: string, lang: 'es' | 'en' = 'es'): {
 /** SKUs the Tienda Cuba sells right now (in stock or pre-order) — the reply
  * validator must not drop a Cuba paragraph because the U.S. catalog shows the
  * same model sold out. */
+/**
+ * Owner decision 2026-12-17: Sol never says a product "ya está en Cuba" (no
+ * talk of stock held in Cuba) — only when it arrives and where. The prompt
+ * says so; this removes the phrase deterministically if the model slips.
+ */
+export function stripInCubaStockClaims(reply: string): { text: string; removed: boolean } {
+  let text = reply;
+  // "…$115 y ya está en Cuba: llega en 24 a 48 horas" → "…$115 y llega en 24 a 48 horas"
+  text = text.replace(/\by\s+ya\s+est[aá]n?\s+en\s+Cuba\s*[:;,—–-]?\s*/gi, 'y ');
+  // "Ya está en Cuba: llega…" / "ya está en Cuba, así que llega…" at a sentence start
+  text = text.replace(/(^|[.!?¡\n]\s*)ya\s+est[aá]n?\s+en\s+Cuba\s*[:;,—–-]?\s*(así que\s+)?([a-záéíóúñ])/gi,
+    (_m, pre: string, _asi: string, ch: string) => `${pre}${ch.toUpperCase()}`);
+  // Any remaining standalone mention, e.g. "(ya está en Cuba)" or "porque ya está en Cuba"
+  text = text.replace(/\s*\(?\b(porque\s+)?ya\s+est[aá]n?\s+en\s+Cuba\b\)?/gi, '');
+  text = text.replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;:!?])/g, '$1');
+  return { text, removed: text !== reply };
+}
+
 export function cubaSellableSkus(facts: CubaStoreFacts | null): string[] {
   return (facts?.items ?? []).map((i) => i.sku.toUpperCase());
 }
