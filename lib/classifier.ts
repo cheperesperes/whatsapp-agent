@@ -35,9 +35,9 @@ export interface IntentClassification {
 }
 
 const STAGE_HINTS: Record<IntentStage, string> = {
-  greeting: 'Saludo o apertura. Responde cálido y corto, e invita a contar su necesidad con UNA frase (sin pregunta al final).',
+  greeting: 'Saludo o apertura. Responde cálido y corto. Si es el PRIMER mensaje del chat puedes invitar a contar su necesidad con UNA frase (sin pregunta al final).',
   discovery_open:
-    'Cliente abrió tema de necesidad pero sin equipos concretos. Pídele lo que quiere mantener encendido con UNA frase (sin pregunta al final) y luego avanza.',
+    'Cliente abrió tema de necesidad pero sin equipos concretos. Si para responder lo que preguntó necesitas saber qué va a conectar, pídelo con UNA frase (sin pregunta al final); si no, responde solo lo que preguntó.',
   equipment_listed:
     'Cliente ya enumeró equipos. APLICA "comprométete y expande": calcula con asunción 8-10h, recomienda con precio + link, NO hagas más preguntas de descubrimiento.',
   price_asked:
@@ -47,12 +47,15 @@ const STAGE_HINTS: Record<IntentStage, string> = {
   objection:
     'Cliente tiene una duda o resistencia (precio, confianza, envío). Responde la objeción específica con datos concretos. No cambies de tema.',
   logistics:
-    'Cliente pregunta sobre envío, pago, tiempos, garantía. Responde con la info concreta. Anticipa la próxima pregunta.',
+    'Cliente pregunta sobre envío, pago, tiempos, garantía. Responde con la info concreta de lo que preguntó y nada más.',
   vague_followup:
-    'Respuesta vaga del cliente ("algún que otro", "depende"). COMPROMÉTETE con lo que SÍ dijo, ofrece expansión inline. NO preguntes más.',
+    'Respuesta vaga del cliente ("algún que otro", "depende"). COMPROMÉTETE con lo que SÍ dijo. NO preguntes más ni agregues opciones que no pidió.',
   off_topic:
-    'Mensaje fuera del flujo de venta (broma, social, prueba). Responde breve y reconduce con calidez.',
+    'Mensaje fuera del flujo de venta (broma, social, prueba). Responde breve y con calidez, sin venderle nada.',
 };
+
+export const RETURNING_GREETING_HINT =
+  'El cliente ya habló antes en este chat y solo saluda de nuevo. Devuelve el saludo corto ("¡Hola de nuevo! 😊") y TERMINA. NO repitas lo que ya le dijiste, NO le ofrezcas productos ni le pidas datos.';
 
 /**
  * Detect whether Sol's previous assistant turn included a product recommendation
@@ -218,17 +221,26 @@ Devuelve SOLO el JSON. Sin markdown. Sin explicación.`;
  * Render a compact hint block for injection into Sol's system prompt.
  * Empty string if classification is null.
  */
-export function formatIntentHintForPrompt(intent: IntentClassification | null): string {
+export function formatIntentHintForPrompt(
+  intent: IntentClassification | null,
+  opts: { returning?: boolean } = {},
+): string {
   if (!intent) return '';
 
-  const stageGuidance = STAGE_HINTS[intent.stage] ?? '';
+  // A returning customer who just says "Hola" gets a greeting back — never a
+  // repeat of what Sol already said or a new pitch (owner, 2026-12-17: "I don't
+  // want Sol to overreach the customer").
+  const stageGuidance =
+    intent.stage === 'greeting' && opts.returning
+      ? RETURNING_GREETING_HINT
+      : (STAGE_HINTS[intent.stage] ?? '');
   const equipment =
     intent.equipment_mentioned.length > 0
       ? intent.equipment_mentioned.join(', ')
       : '(ninguno enumerado)';
   const destination = intent.destination_hint ?? 'sin determinar';
   const priorRecLine = intent.prior_assistant_recommended
-    ? 'SÍ — está PROHIBIDO hacer preguntas de descubrimiento ahora. Solo cierre permitido ("¿Lo ordenamos?", "¿Alguna duda antes de ordenar?").'
+    ? 'SÍ — está PROHIBIDO hacer preguntas de descubrimiento ahora y repetir la recomendación. Si pregunta algo, responde solo eso; si quiere comprar, el link como frase ("Aquí lo puede pedir 👉 link").'
     : 'NO';
 
   return `

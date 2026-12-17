@@ -22,6 +22,8 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol doesn't overreach the customer** (owner 2026-12-17). A returning "Hola" gets a greeting back only; no repeating earlier info; no unasked link, upsell, financing or value speech; no urgency; "no gracias" is respected. (PR pending owner OK)
+- [ ] **F1000LFP specs** — Sol's catalog says 1004 Wh / 240 W solar; PECRON's official page says 960 Wh / 600 W. oiikon.com Cuba page says 500 W solar. Data fix waits for the owner's OK.
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 

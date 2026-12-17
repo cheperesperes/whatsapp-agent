@@ -331,8 +331,8 @@ checkTrue(
   withObjections.includes('Objeciones vistas: precio, envío')
 );
 checkTrue(
-  'objection_themes: includes imperative to address them',
-  withObjections.includes('adelántate')
+  'objection_themes: answer them only if the customer brings them up again (owner 2026-12-17: no overreach)',
+  withObjections.includes('si las vuelve a mencionar') && !withObjections.includes('adelántate')
 );
 
 // Empty objection_themes array does NOT produce a line

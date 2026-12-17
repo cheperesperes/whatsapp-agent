@@ -554,7 +554,9 @@ async function processWebhookLocked(
 
     // ── Classify intent (Haiku 4.5, ~400ms) — failures fall back to no hint ──
     const intent = await classifyIntent(historyWithoutLast, messageText);
-    const intentHint = formatIntentHintForPrompt(intent);
+    const intentHint = formatIntentHintForPrompt(intent, {
+      returning: historyWithoutLast.some((m) => m.role === 'assistant'),
+    });
     if (intent) {
       console.log(
         `[WEBHOOK] Intent for ${senderPhone}: stage=${intent.stage} prior_rec=${intent.prior_assistant_recommended} equipment=[${intent.equipment_mentioned.join(',')}]`
