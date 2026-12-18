@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol knows a Cuba ad by its Meta ad ID** — owner 2026-12-18, after turning on Meta's "text improvements" (Meta may reword the ad). A WhatsApp click from an ad listed in site_settings `cuba_ad_ids` starts in Cuba mode whatever the wording; first ID = the Christmas Waaree ad 120253899342030130. New Cuba ads: add the ID to the setting, no deploy. (PR pending owner OK; migration 20261218_cuba_ad_ids_setting.sql applied together with the merge)
 - [ ] **Sol ready for the Cuba Christmas panel ad (diaspora)** — owner 2026-12-18. A chat that comes from a Cuba ad assumes the buyer is outside Cuba buying for family there (never asks "EE.UU. o Cuba"); first reply uses only Tienda Cuba facts (product, $115, $10 per 3 panels, 24–48 h, La Habana y Mayabeque) — no U.S. price anchor, free shipping, 30-day returns, coupons or U.S. links. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).

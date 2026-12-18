@@ -56,6 +56,48 @@ export function isCubaAdSource(texts: Array<string | null | undefined>): boolean
   return texts.some((t) => !!t && (CUBA_CONTEXT_RE.test(t) || /oiikon\.com\/cuba\b/i.test(t)));
 }
 
+/** Meta ad IDs listed in site_settings 'cuba_ad_ids' (comma or space separated).
+ * Only digits count; anything else in the list is ignored. */
+export function parseCubaAdIds(raw: string | null | undefined): Set<string> {
+  return new Set(
+    String(raw ?? '')
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^\d{6,25}$/.test(s))
+  );
+}
+
+/** True when the click's Meta ad ID is in the owner's list. */
+export function cubaAdIdMatches(sourceId: string | null | undefined, raw: string | null | undefined): boolean {
+  const id = String(sourceId ?? '').trim();
+  return /^\d{6,25}$/.test(id) && parseCubaAdIds(raw).has(id);
+}
+
+/** Owner 2026-12-18: with Meta's "text improvements" on, Meta may reword the ad,
+ * and a reworded version could leave out every Cuba word. Meta still sends the
+ * ad's ID with the click, so an ad listed in site_settings 'cuba_ad_ids' is a
+ * Cuba ad whatever its wording. Reads the database only when the message came
+ * from an ad; on any error it returns false (the text check still applies). */
+export async function isCubaAdId(sourceId: string | null | undefined): Promise<boolean> {
+  if (!/^\d{6,25}$/.test(String(sourceId ?? '').trim())) return false;
+  try {
+    const { data, error } = await createServiceClient()
+      .from('site_settings')
+      .select('setting_value')
+      .eq('setting_key', 'cuba_ad_ids')
+      .eq('is_active', true)
+      .maybeSingle();
+    if (error) {
+      console.warn('[cuba-store] cuba_ad_ids read failed:', error.message);
+      return false;
+    }
+    return cubaAdIdMatches(sourceId, (data as { setting_value?: string | null } | null)?.setting_value);
+  } catch (err) {
+    console.warn('[cuba-store] cuba_ad_ids read threw:', err);
+    return false;
+  }
+}
+
 /** The saved ad_source is "sourceType | headline | url" — the ad's main text
  * is not kept. When only that text said Cuba, add a "cuba" marker so the next
  * messages of the same chat stay in Cuba mode. Otherwise unchanged. */
