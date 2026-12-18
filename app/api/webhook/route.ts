@@ -94,6 +94,8 @@ import {
 import {
   isCubaContext,
   isCubaAdSource,
+  markCubaAdSource,
+  formatCubaArrivalDirective,
   loadCubaStoreFacts,
   formatCubaStoreBlock,
   cubaSafeLinks,
@@ -797,6 +799,20 @@ async function processWebhookLocked(
     // refresh ad attribution on every click, (b) inject the ad's product, and
     // (c) greet a returning customer back instead of interrogating from zero.
     const returningCustomer = historyWithoutLast.length > 0;
+    // Tienda Cuba ad (owner 2026-12-18: the Cuba ad goes to the diaspora).
+    // Known here, before the U.S. ad directives, so those can stay out of a
+    // Cuba chat. Staged rollout: live for every customer only when
+    // CUBA_WHATSAPP_ENABLED=true; otherwise only chats marked is_test.
+    const cubaWhatsAppOn =
+      (process.env.CUBA_WHATSAPP_ENABLED ?? '').toLowerCase() === 'true' || conversation.is_test === true;
+    const fromCubaAd = isCubaAdSource([
+      (conversation as unknown as { ad_source?: string | null }).ad_source,
+      parsed.referral?.headline,
+      parsed.referral?.body,
+      parsed.referral?.sourceUrl,
+    ]);
+    const cubaAdChat = cubaWhatsAppOn && fromCubaAd;
+    let cubaAdProductName: string | null = null;
     // Welcome-back directive for a customer returning after a 3+ day gap.
     // Used for BOTH organic returns AND ad returns whose product can't be
     // resolved — so a returning ad-clicker is never cold-started (the Julio
@@ -820,8 +836,10 @@ async function processWebhookLocked(
     let currentAdProductSku: string | null = null;
     if (parsed.referral) {
       const r = parsed.referral;
-      const adSource =
-        [r.sourceType, r.headline, r.sourceUrl].filter(Boolean).join(' | ').slice(0, 500) || null;
+      const adSource = markCubaAdSource(
+        [r.sourceType, r.headline, r.sourceUrl].filter(Boolean).join(' | ').slice(0, 490) || null,
+        isCubaAdSource([r.headline, r.body, r.sourceUrl])
+      );
       if (adSource || r.ctwaClid) {
         waitUntil(
           updateConversationFields(conversation.id, {
@@ -877,7 +895,12 @@ async function processWebhookLocked(
           console.log(`[WEBHOOK] ad product recovered from URL history for ${senderPhone}: ${hist.sku ?? hist.name}`);
         }
       }
-      if (adProductName) {
+      if (adProductName && cubaAdChat) {
+        // Cuba ad: the Tienda Cuba first-reply directive (below) names the
+        // product; the U.S. one here (coupon, U.S. link, price anchor) must not.
+        cubaAdProductName = adProductName;
+        currentAdProductSku = adProductSku;
+      } else if (adProductName) {
         currentAdProductSku = adProductSku; // fresh ad — takes priority below
         const priceAsk =
           /\b(how much|price|cost|cu[aá]nto|precio|vale|cuesta|prix|konbyen|pri)\b/i.test(messageText);
@@ -928,8 +951,9 @@ async function processWebhookLocked(
       // that unit, not a generic catalog. A FRESH ad click on this message wins
       // over any history-derived product (don't assume the old E1000 when they
       // just landed from a different ad).
-      knownProductHint:
-        currentAdProductSku ??
+      knownProductHint: cubaAdChat
+        ? null
+        : currentAdProductSku ??
         deriveKnownProductHint({
           history: historyWithoutLast,
           adSource: (conversation as { ad_source?: string | null }).ad_source ?? null,
@@ -981,15 +1005,7 @@ async function processWebhookLocked(
     // =true (owner switch); until then ONLY chats marked is_test (the owner's
     // own test number) get it, so the answers can be checked on real WhatsApp
     // without changing anything for customers.
-    const cubaWhatsAppOn =
-      (process.env.CUBA_WHATSAPP_ENABLED ?? '').toLowerCase() === 'true' || conversation.is_test === true;
     let cubaFacts: CubaStoreFacts | null = null;
-    const fromCubaAd = isCubaAdSource([
-      (conversation as unknown as { ad_source?: string | null }).ad_source,
-      parsed.referral?.headline,
-      parsed.referral?.body,
-      parsed.referral?.sourceUrl,
-    ]);
     if (fromCubaAd) console.log(`[WEBHOOK][cuba] conv=${conversation.id} Cuba ad click → Cuba mode`);
     if (
       cubaWhatsAppOn &&
@@ -1006,8 +1022,22 @@ async function processWebhookLocked(
       }
       if (!cubaFacts) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} Cuba topic but store facts unavailable — USA-only filter stays on`);
     }
-    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp' }) : '';
+    const cubaStoreBlock = cubaFacts
+      ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp', fromCubaAd: cubaAdChat })
+      : '';
     const cubaActive = cubaStoreBlock.length > 0;
+    // First reply of a Cuba chat, or a fresh click on a Cuba ad: the U.S.
+    // turn-1 directive (price anchor, free U.S. shipping, 30-day returns) is
+    // replaced by the Tienda Cuba one (owner 2026-12-18).
+    if (cubaActive && (historyWithoutLast.length === 0 || (cubaAdChat && parsed.referral))) {
+      firstContactDirective = formatCubaArrivalDirective({
+        fromCubaAd: cubaAdChat,
+        adProduct: cubaAdProductName,
+        adText: [parsed.referral?.headline, parsed.referral?.body].filter(Boolean).join(' — '),
+        returning: historyWithoutLast.length > 0,
+      });
+      console.log(`[WEBHOOK][cuba] conv=${conversation.id} Tienda Cuba first-reply directive (ad=${cubaAdChat})`);
+    }
 
     const { message: aiMessage, handoffReason: rawHandoffReason, metrics } = await generateSolResponse(
       historyWithoutLast,
@@ -1168,7 +1198,9 @@ async function processWebhookLocked(
     {
       const v = validateSolReply(cleanMessage, products, {
         hallucinatedPaymentUrls: extractCheckoutUrls(normalizedMessage),
-        holdPriceAndLink: isTurn1AdArrival,
+        // Tienda Cuba: the ad already shows the price, and the owner's Cuba
+        // style answers with product + price (owner 2026-12-18).
+        holdPriceAndLink: isTurn1AdArrival && !cubaActive,
         orderContext: orderVerified,
         language: detectedLang === 'en' || detectedLang === 'fr' || detectedLang === 'ht' ? detectedLang : 'es',
         // Tienda Cuba: no payment URL of any kind in the chat, and the Cuba

@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol ready for the Cuba Christmas panel ad (diaspora)** — owner 2026-12-18. A chat that comes from a Cuba ad assumes the buyer is outside Cuba buying for family there (never asks "EE.UU. o Cuba"); first reply uses only Tienda Cuba facts (product, $115, $10 per 3 panels, 24–48 h, La Habana y Mayabeque) — no U.S. price anchor, free shipping, 30-day returns, coupons or U.S. links. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
