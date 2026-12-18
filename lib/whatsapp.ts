@@ -14,6 +14,7 @@ import {
   isMetaWebhookPayload,
 } from './whatsapp-meta';
 import { emailOperatorAlert } from './operator-alert';
+import { recordAlertLink } from './operator-relay';
 
 export type MessageChannel = 'whatsapp';
 export type MessageProvider = 'meta';
@@ -52,6 +53,13 @@ export async function sendMessage(
   await sendMetaWhatsAppMessage(bareNumber(to), body, senderId, accessToken);
 }
 
+/** Like sendWhatsAppMessage, but returns the WhatsApp message id (wamid). */
+export async function sendWhatsAppMessageWithId(to: string, body: string): Promise<string | undefined> {
+  const { accessToken, phoneNumberId } = metaCreds();
+  const r = await sendMetaWhatsAppMessage(bareNumber(to), body, phoneNumberId, accessToken);
+  return r.wamid;
+}
+
 export async function sendWhatsAppMessage(
   to: string,
   body: string,
@@ -84,14 +92,16 @@ export async function sendHandoffAlert(
     `Razón: ${reason}`,
     `Último mensaje: "${lastCustomerMessage}"`,
     '',
-    `Responder "/bot ${customerPhone}" para devolver al AI.`,
+    'Para responderle: desliza este mensaje → Responder y escribe. Le llega al cliente.',
+    'Para devolverlo a Sol: desliza este mensaje → Responder "/bot".',
   ];
 
   // Email backup FIRST and never throwing: the WhatsApp alert can be rejected
   // later by Meta (131047, operator outside the 24h window), so the email is
   // what guarantees the hand-off reaches a person.
   await emailOperatorAlert(`Sol: cliente esperando (${customerPhone})`, lines);
-  await sendWhatsAppMessage(operatorPhone, lines.join('\n'));
+  const wamid = await sendWhatsAppMessageWithId(operatorPhone, lines.join('\n'));
+  await recordAlertLink(wamid, customerPhone);
 }
 
 export async function sendEscalatedMessageAlert(
@@ -99,12 +109,13 @@ export async function sendEscalatedMessageAlert(
   customerPhone: string,
   message: string,
 ): Promise<void> {
-  const alert = `💬 Mensaje de cliente escalado (${customerPhone}):\n"${message}"`;
+  const alert = `💬 Mensaje de cliente escalado (${customerPhone}):\n"${message}"\n\nPara responderle: desliza este mensaje → Responder.`;
   await emailOperatorAlert(`Sol: nuevo mensaje de cliente escalado (${customerPhone})`, [
     `💬 Mensaje de cliente escalado (${customerPhone}):`,
     `"${message}"`,
   ]);
-  await sendWhatsAppMessage(operatorPhone, alert);
+  const wamid = await sendWhatsAppMessageWithId(operatorPhone, alert);
+  await recordAlertLink(wamid, customerPhone);
 }
 
 export interface ParsedIncomingMessage {
@@ -124,6 +135,8 @@ export interface ParsedIncomingMessage {
   extraTexts: string[];
   /** Batched messages that could not be folded in (other sender / non-text). */
   droppedBatchMessages: number;
+  /** WhatsApp id of the message this one replies to (swipe → Reply), if any. */
+  contextId: string | null;
 }
 
 export function parseIncomingMessage(body: unknown): ParsedIncomingMessage | null {
@@ -143,6 +156,7 @@ export function parseIncomingMessage(body: unknown): ParsedIncomingMessage | nul
     referral: meta.referral,
     extraTexts: meta.extraTexts,
     droppedBatchMessages: meta.droppedBatchMessages,
+    contextId: meta.contextId ?? null,
   };
 }
 

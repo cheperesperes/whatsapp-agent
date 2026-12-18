@@ -156,6 +156,8 @@ export interface ParsedMetaIncoming {
   /** Batched messages we could NOT fold in (different sender or non-text).
    * Rare; surfaced so a recurring pattern shows up in logs. */
   droppedBatchMessages: number;
+  /** WhatsApp id of the message this one replies to (swipe → Reply), if any. */
+  contextId: string | null;
 }
 
 export function parseMetaIncomingMessage(body: unknown): ParsedMetaIncoming | null {
@@ -212,6 +214,7 @@ export function parseMetaIncomingMessage(body: unknown): ParsedMetaIncoming | nu
       referral,
       extraTexts,
       droppedBatchMessages,
+      contextId: msg.context?.id ?? null,
     };
   } catch {
     return null;

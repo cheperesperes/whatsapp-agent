@@ -15,6 +15,8 @@ check('style: teaches when asked (up to 6 lines)', anth.includes('ENSEÑA SI LO 
 check('style: short-reply rule points to the teaching exception', anth.includes('salvo cuando pide que le expliques'));
 check('style: hand off on time', anth.includes('PASA A UNA PERSONA A TIEMPO'));
 check('style: no closing question', anth.includes('SIN PREGUNTA AL FINAL'));
+check('style: a missing fact is not a hand-off', anth.includes('Un dato que no tienes NO es motivo de traspaso'));
+check('AGENT_PROMPT: hard rule 1 no longer hands off on unknown facts', !agent.includes('[HANDOFF: información no verificada]') && agent.includes('unless the customer then asks for that person'));
 check('AGENT_PROMPT: educate only when asked, no upsell', agent.includes('EDUCATE when they ASK') && agent.includes('never as an upsell'));
 check('AGENT_PROMPT: fridge uses the catalog range', agent.includes('nevera sola ~X–Y h'));
 check('coach: a requested explanation is not penalized', coach.includes('una explicación clara de hasta 6 líneas es CORRECTA'));
