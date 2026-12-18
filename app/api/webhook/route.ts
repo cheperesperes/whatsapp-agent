@@ -81,7 +81,8 @@ import {
   type ParsedIncomingMessage,
 } from '@/lib/whatsapp';
 import { verifyMetaSignature } from '@/lib/whatsapp-meta';
-import { isOperatorWindowFailure, sendOperatorTemplatePing } from '@/lib/operator-alert';
+import { isOperatorWindowFailure, sendOperatorTemplatePing, SOL_DASHBOARD_URL } from '@/lib/operator-alert';
+import { relayOperatorReply, relayConfirmation } from '@/lib/operator-relay';
 import {
   isCubaContext,
   loadCubaStoreFacts,
@@ -326,6 +327,23 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
       return;
     }
 
+    // Owner 2026-12-18: a swipe-reply on a hand-off / escalated-message alert
+    // goes to that customer (see lib/operator-relay.ts).
+    if (parsed.contextId && messageType === 'text' && messageText.trim()) {
+      const relay = await relayOperatorReply({
+        contextId: parsed.contextId,
+        operatorMessageId: messageId,
+        text: messageText.trim(),
+        send: (to, body) => sendWhatsAppMessage(to, body),
+      });
+      if (relay.status !== 'not_alert') {
+        console.log(`[WEBHOOK] operator reply relay → ${relay.customerPhone}: ${relay.status}`);
+        const note = relayConfirmation(relay.status, relay.customerPhone ?? '', SOL_DASHBOARD_URL);
+        if (note) await sendWhatsAppMessage(senderPhone, note);
+        return;
+      }
+    }
+
     // Marketing campaign approval: operator replies SI or NO to a pending campaign.
     // Accents are stripped before comparison so 'sí' / 'SÍ' all collapse to 'si'.
     const approvalWord = messageText.trim().toLowerCase().replace(/[áéíóú]/g, (c) =>
@@ -346,6 +364,7 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
         '/order ORD-… — lo mismo para ese pedido',
         '/order nombre — último pedido pagado de ese cliente',
         '/status — estado de Sol',
+        'Responder a un cliente: desliza su alerta 🚨 o 💬 → Responder y escribe',
         '/bot +1… — devolver una conversación a Sol',
         '/won +1… — marcar una venta',
       ].join('\n'),

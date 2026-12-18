@@ -70,6 +70,9 @@ check('block: business/resale is declined, not handed off', block.includes('Un p
 check('block (main site): asks EE.UU. or Cuba when unclear', formatCubaStoreBlock(facts, { onCubaPage: false, channel: 'web' }).includes('Dígame si es para EE.UU. o para Cuba'));
 check('block (Cuba page): does not ask EE.UU. or Cuba', !formatCubaStoreBlock(facts, { onCubaPage: true, channel: 'web' }).includes('Dígame si es para EE.UU. o para Cuba'));
 check('block: spec answer gets no extra product', block.includes('da ese dato y nada más'));
+check('block (WhatsApp): unknown fact is not a hand-off (owner 2026-12-17)', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('NO pases a una persona por eso solo') && !formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('una pregunta que este bloque no responde y le importa para comprar'));
+check('block (web): unknown fact is not a hand-off', block.includes('NO pases a una persona por eso solo'));
+check('block (WhatsApp): no Cuba add-on when the message does not mention Cuba', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('NO agregues información de Cuba'));
 check('block: never a Stripe/US link or PAYLINK', block.includes('NUNCA emitas [[PAYLINK]]') && block.includes('NUNCA des un link oiikon.com/product/'));
 check('block with Zelle enabled mentions it', formatCubaStoreBlock({ ...facts, zelleEnabled: true }).includes('pagar con Zelle'));
 

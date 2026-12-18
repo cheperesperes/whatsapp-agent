@@ -336,6 +336,8 @@ export interface WhatsAppMessage {
   timestamp: string;
   type: string;
   text?: { body: string };
+  /** Set when the sender swiped "Reply" on one of our messages. */
+  context?: { from?: string; id?: string };
 }
 
 export interface WhatsAppStatus {
