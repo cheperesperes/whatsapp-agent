@@ -24,6 +24,47 @@ export async function recordAlertLink(alertWamid: string | undefined, customerPh
   }
 }
 
+/** The customer an operator alert is about, or null. */
+export async function findAlertCustomer(alertWamid: string): Promise<string | null> {
+  try {
+    const { data } = await createServiceClient()
+      .from('operator_alert_links')
+      .select('customer_phone')
+      .eq('alert_wamid', alertWamid)
+      .maybeSingle();
+    return (data?.customer_phone as string | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Owner 2026-12-18: when a customer writes during a hand-off and nobody has
+ * answered yet (no assistant/operator message since the hand-off), send ONE
+ * short note. True only when no message was sent after the hand-off reply.
+ */
+export async function needsHandoffWaitNote(conversationId: string): Promise<boolean> {
+  const sb = createServiceClient();
+  const { data: h } = await sb
+    .from('handoffs')
+    .select('created_at')
+    .eq('conversation_id', conversationId)
+    .eq('resolved', false)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!h?.created_at) return false;
+  const after = new Date(Date.parse(h.created_at as string) + 60_000).toISOString();
+  const { data: later } = await sb
+    .from('messages')
+    .select('id')
+    .eq('conversation_id', conversationId)
+    .eq('role', 'assistant')
+    .gt('created_at', after)
+    .limit(1);
+  return !later || later.length === 0;
+}
+
 export type RelayStatus = 'not_alert' | 'duplicate' | 'sent' | 'window' | 'failed';
 
 /** Meta rejects free-form messages 24 h after the customer's last message. */

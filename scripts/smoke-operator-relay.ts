@@ -38,5 +38,15 @@ check('commands still win over the relay', hook.indexOf('parseOwnerCommand(messa
 const mig = readFileSync('supabase/migrations/20261218_operator_reply_relay.sql', 'utf8');
 check('migration has both tables with RLS on', /operator_alert_links/.test(mig) && /operator_relays/.test(mig) && (mig.match(/ENABLE ROW LEVEL SECURITY/g) ?? []).length === 2);
 
+// ── Extra fixes approved 2026-12-18 ──
+
+check('voice notes/photos: no question at the end', hook.includes("const NON_TEXT_REPLY = 'Por ahora no puedo escuchar audios ni ver fotos. Escríbame su pregunta y le respondo.'") && !hook.includes('¿Podría escribirme su pregunta?'));
+check('route file exports only route handlers (no exported constant)', !/^export const NON_TEXT_REPLY/m.test(hook));
+check('Cuba ad click turns Cuba mode on', hook.includes('fromCubaAd ||') && hook.includes('isCubaAdSource(['));
+check('waiting note sent once per hand-off, stored as not-a-human-answer', hook.includes('needsHandoffWaitNote(conversation.id)') && hook.includes("HANDOFF_WAIT_NOTE[lang], true"));
+check('swipe-reply "/bot" uses the alert customer', hook.includes('findAlertCustomer(parsed.contextId)') && hook.includes("handleOwnerCommand('bot', phone, senderPhone)"));
+check('a "/" message is never relayed to a customer', hook.includes("!messageText.trim().startsWith('/')"));
+check('alerts explain swipe "/bot"', wa.includes('Responder "/bot"'));
+
 console.log(fail === 0 ? `\n${pass}/${pass} smoke tests passed.` : `\n${pass} passed, ${fail} FAILED.`);
 process.exit(fail === 0 ? 0 : 1);

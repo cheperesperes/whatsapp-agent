@@ -82,9 +82,10 @@ import {
 } from '@/lib/whatsapp';
 import { verifyMetaSignature } from '@/lib/whatsapp-meta';
 import { isOperatorWindowFailure, sendOperatorTemplatePing, SOL_DASHBOARD_URL } from '@/lib/operator-alert';
-import { relayOperatorReply, relayConfirmation } from '@/lib/operator-relay';
+import { relayOperatorReply, relayConfirmation, findAlertCustomer, needsHandoffWaitNote } from '@/lib/operator-relay';
 import {
   isCubaContext,
+  isCubaAdSource,
   loadCubaStoreFacts,
   formatCubaStoreBlock,
   cubaSafeLinks,
@@ -111,6 +112,14 @@ const RATE_LIMIT_MAX_HOLD_MS = 30_000;
 const HOURLY_MESSAGE_CAP = Number(process.env.HOURLY_MESSAGE_CAP ?? 40);
 
 const OPERATOR_PHONE = process.env.OPERATOR_PHONE ?? '+15617024893';
+// Owner 2026-12-18: no question at the end (customers often send voice notes).
+const NON_TEXT_REPLY = 'Por ahora no puedo escuchar audios ni ver fotos. Escríbame su pregunta y le respondo.';
+// Owner 2026-12-18: one short note when a customer writes during a hand-off
+// before the owner has answered, so they aren't left in silence.
+const HANDOFF_WAIT_NOTE = {
+  es: 'Ya le pasé su caso a una persona del equipo; le responde aquí lo antes posible.',
+  en: "I've passed your case to a person on our team; they'll reply here as soon as possible.",
+};
 
 // AI-failure operator heartbeat debounce. During a sustained Anthropic outage
 // (credits lapsed, key revoked, 5xx storm) many leads fail at once. We escalate
@@ -327,9 +336,20 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
       return;
     }
 
+    // Owner 2026-12-18: swipe-reply "/bot" on a customer's alert gives that
+    // chat back to Sol without typing the number.
+    if (parsed.contextId && /^\/bot\s*$/i.test(messageText.trim())) {
+      const phone = await findAlertCustomer(parsed.contextId);
+      if (phone) {
+        await handleOwnerCommand('bot', phone, senderPhone);
+        return;
+      }
+    }
+
     // Owner 2026-12-18: a swipe-reply on a hand-off / escalated-message alert
-    // goes to that customer (see lib/operator-relay.ts).
-    if (parsed.contextId && messageType === 'text' && messageText.trim()) {
+    // goes to that customer (see lib/operator-relay.ts). Anything starting with
+    // "/" is never sent to a customer (a mistyped command gets the list below).
+    if (parsed.contextId && messageType === 'text' && messageText.trim() && !messageText.trim().startsWith('/')) {
       const relay = await relayOperatorReply({
         contextId: parsed.contextId,
         operatorMessageId: messageId,
@@ -365,6 +385,7 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
         '/order nombre — último pedido pagado de ese cliente',
         '/status — estado de Sol',
         'Responder a un cliente: desliza su alerta 🚨 o 💬 → Responder y escribe',
+        'Devolverlo a Sol: desliza su alerta → Responder "/bot"',
         '/bot +1… — devolver una conversación a Sol',
         '/won +1… — marcar una venta',
       ].join('\n'),
@@ -376,7 +397,7 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
   if (messageType !== 'text' || !messageText.trim()) {
     await sendReplyForParsed(
       parsed,
-      'Por ahora solo puedo leer mensajes de texto. ¿Podría escribirme su pregunta?',
+      NON_TEXT_REPLY,
     );
     return;
   }
@@ -528,6 +549,18 @@ async function processWebhookLocked(
     } else {
       console.log(`[WEBHOOK] Conversation ${senderPhone} is escalated — forwarding to operator`);
       await sendEscalatedMessageAlert(OPERATOR_PHONE, senderPhone, messageText);
+      // One short note per hand-off while nobody has answered yet.
+      try {
+        if (await needsHandoffWaitNote(conversation.id)) {
+          const lang = (await loadCustomerProfile(senderPhone).catch(() => null))?.language === 'en' ? 'en' : 'es';
+          await sendReplyForParsed(parsed, HANDOFF_WAIT_NOTE[lang]);
+          // Stored with handoff_detected=true: it is not a human answer, so the
+          // 30-min hand-off reminder still fires.
+          await storeMessage(conversation.id, 'assistant', HANDOFF_WAIT_NOTE[lang], true);
+        }
+      } catch (err) {
+        console.warn(`[WEBHOOK] hand-off wait note failed for ${senderPhone}:`, err);
+      }
       return;
     }
   }
@@ -919,12 +952,20 @@ async function processWebhookLocked(
     const cubaWhatsAppOn =
       (process.env.CUBA_WHATSAPP_ENABLED ?? '').toLowerCase() === 'true' || conversation.is_test === true;
     let cubaFacts: CubaStoreFacts | null = null;
+    const fromCubaAd = isCubaAdSource([
+      (conversation as unknown as { ad_source?: string | null }).ad_source,
+      parsed.referral?.headline,
+      parsed.referral?.body,
+      parsed.referral?.sourceUrl,
+    ]);
+    if (fromCubaAd) console.log(`[WEBHOOK][cuba] conv=${conversation.id} Cuba ad click → Cuba mode`);
     if (
       cubaWhatsAppOn &&
-      isCubaContext(
-        cubaUserTexts,
-        historyWithoutLast.filter((m) => m.role === 'assistant').map((m) => m.content)
-      )
+      (fromCubaAd ||
+        isCubaContext(
+          cubaUserTexts,
+          historyWithoutLast.filter((m) => m.role === 'assistant').map((m) => m.content)
+        ))
     ) {
       try {
         cubaFacts = await loadCubaStoreFacts();

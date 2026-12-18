@@ -93,7 +93,7 @@ export async function sendHandoffAlert(
     `Último mensaje: "${lastCustomerMessage}"`,
     '',
     'Para responderle: desliza este mensaje → Responder y escribe. Le llega al cliente.',
-    `Para devolverlo a Sol: "/bot ${customerPhone}".`,
+    'Para devolverlo a Sol: desliza este mensaje → Responder "/bot".',
   ];
 
   // Email backup FIRST and never throwing: the WhatsApp alert can be rejected

@@ -3,7 +3,7 @@
  * Run with: npx tsx scripts/smoke-cuba-web.ts
  * Pure functions only — no Supabase, no Anthropic key needed.
  */
-import { stripInCubaStockClaims } from '../lib/cuba-store';
+import { stripInCubaStockClaims, isCubaAdSource } from '../lib/cuba-store';
 import { thinkingOff } from '../lib/models';
 import {
   isCubaContext,
@@ -70,6 +70,9 @@ check('block: business/resale is declined, not handed off', block.includes('Un p
 check('block (main site): asks EE.UU. or Cuba when unclear', formatCubaStoreBlock(facts, { onCubaPage: false, channel: 'web' }).includes('Dígame si es para EE.UU. o para Cuba'));
 check('block (Cuba page): does not ask EE.UU. or Cuba', !formatCubaStoreBlock(facts, { onCubaPage: true, channel: 'web' }).includes('Dígame si es para EE.UU. o para Cuba'));
 check('block: spec answer gets no extra product', block.includes('da ese dato y nada más'));
+check('Cuba ad: headline with La Habana → Cuba mode', isCubaAdSource(['Panel solar Waaree 590 W en La Habana y Mayabeque']));
+check('Cuba ad: link to oiikon.com/cuba → Cuba mode', isCubaAdSource([null, 'https://www.oiikon.com/cuba/waaree-elite-590w']));
+check('U.S. ad (F3000, Miami) → not Cuba', !isCubaAdSource(['PECRON F3000LFP — envío gratis en EE.UU.', 'https://fb.me/abc']));
 check('block (WhatsApp): unknown fact is not a hand-off (owner 2026-12-17)', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('NO pases a una persona por eso solo') && !formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('una pregunta que este bloque no responde y le importa para comprar'));
 check('block (web): unknown fact is not a hand-off', block.includes('NO pases a una persona por eso solo'));
 check('block (WhatsApp): no Cuba add-on when the message does not mention Cuba', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('NO agregues información de Cuba'));

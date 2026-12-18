@@ -48,6 +48,14 @@ export const CUBA_CONTEXT_RE =
 
 /** True when the visitor (any of their recent messages) talked about Cuba, or
  * Sol already sent them to the Tienda Cuba earlier in this chat. */
+/** Owner 2026-12-18: a click on a Cuba ad turns Cuba mode on even when the
+ * customer sends the default "¡Hola! Quiero más información". Pass the ad's
+ * headline, text and link (this click) plus the conversation's saved
+ * ad_source (later messages). */
+export function isCubaAdSource(texts: Array<string | null | undefined>): boolean {
+  return texts.some((t) => !!t && (CUBA_CONTEXT_RE.test(t) || /oiikon\.com\/cuba\b/i.test(t)));
+}
+
 export function isCubaContext(userTexts: string[], assistantTexts: string[] = []): boolean {
   if (userTexts.some((t) => CUBA_CONTEXT_RE.test(t ?? ''))) return true;
   return assistantTexts.some((t) => /oiikon\.com\/cuba\b/i.test(t ?? ''));
