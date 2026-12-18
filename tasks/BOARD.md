@@ -28,6 +28,7 @@ day-to-day tracker that points at those when needed.
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-18 — Owner can reply from WhatsApp without swiping: when exactly one customer is waiting (handed off, active in the last 24 h), a plain message from the owner line goes to that customer and a plain "/bot" returns them to Sol; with several waiting, the owner gets the list (owner choice after the 0580/702 test).
 - 2026-12-18 — Reply to a handed-off customer from WhatsApp: swipe "Reply" on the 🚨/💬 alert and Sol sends it to that customer (✅/❌ confirmation; 24 h rule explained). New tables operator_alert_links + operator_relays (RLS on). Hand-off only when the customer asks for a person, is upset, or has an order/payment problem — a missing fact (e.g. warranty) gets "No tengo ese dato confirmado. Si quiere, una persona del equipo se lo confirma." Sol no longer adds Cuba info when the message doesn't mention Cuba. CUBA_WHATSAPP_ENABLED=true in Production (owner OK).
 - 2026-12-18 — Sol's first reply in every chat always says it's an AI assistant ("Soy Sol, la asistente virtual de Oiikon." / "I'm Sol, Oiikon's virtual assistant."), added by code when the model skips it; web + WhatsApp (owner OK).
 - 2026-12-17 — Sol teaches when the customer asks (how it works, how to make it last, how to install): clear, up to 6 lines, no closing question, no upsell (owner request). Fridge runtime has one rule: the catalog shows "nevera sola ~X–Y h" per station (fridge average 60–90 W, 80% usable); F1000LFP about 8–12 h (owner OK).
