@@ -69,6 +69,7 @@ const facts: CubaStoreFacts = {
   provinces: ['La Habana', 'Mayabeque', 'Camagüey'],
   municipalities: 30,
   inCubaFee: 10,
+  inCubaArea: null,
   zelleEnabled: false,
 };
 const adBlock = formatCubaStoreBlock(facts, { channel: 'whatsapp', fromCubaAd: true });
@@ -77,7 +78,7 @@ const webBlock = formatCubaStoreBlock(facts, { channel: 'web', fromCubaAd: true 
 check('ad block: diaspora intro', adBlock.includes('llegó por un anuncio de la Tienda Cuba, dirigido a cubanos que viven fuera de Cuba'));
 check('ad block: does not ask US or Cuba', !adBlock.includes('Dígame si es para EE.UU. o para Cuba y le doy el precio.'));
 check('ad block: same prices', adBlock.includes('$115.00') && adBlock.includes('$483.99'));
-check('ad block: $10 per 3 panels', adBlock.includes('entrega a domicilio $10.00 por cada 3 paneles'));
+check('ad block: $10 per panel', adBlock.includes('la entrega a domicilio cuesta $10.00 por cada panel') && !adBlock.includes('por cada 3 paneles'));
 check('ad block: WhatsApp hand-off kept', adBlock.includes('Un especialista le responde en este mismo chat'));
 check('plain WhatsApp block unchanged: asks US or Cuba when unclear', plainBlock.includes('Dígame si es para EE.UU. o para Cuba y le doy el precio.'));
 check('web block ignores fromCubaAd', !webBlock.includes('llegó por un anuncio') && webBlock.includes('CHAT WEB'));

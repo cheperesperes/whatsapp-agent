@@ -180,7 +180,7 @@ export function formatCubaArrivalDirective(opts: {
   lines.push(
     'Responde SOLO con los datos del bloque TIENDA CUBA, en 1 a 3 líneas cortas y con máximo dos datos:',
     '• Si pregunta algo concreto (precio, entrega, cómo pagar), respóndelo directo con los datos del bloque.',
-    '• Si solo saluda o pide información y sabes qué producto anuncia (por el anuncio o su mensaje), di ese producto con su precio y cuándo y dónde se entrega, como en el ejemplo de ESTILO EN TEMAS DE CUBA. Si no sabes qué producto vio, di en una frase qué tiene la Tienda Cuba según el bloque y termina con: "Dígame qué le interesa y le doy el precio."',
+    '• Si solo saluda o pide información y sabes qué producto anuncia (por el anuncio o su mensaje), di ese producto con su precio y cuándo se entrega, y pide el municipio para confirmar la entrega y su costo, como en el ejemplo de ESTILO EN TEMAS DE CUBA. Si no sabes qué producto vio, di en una frase qué tiene la Tienda Cuba según el bloque y termina con: "Dígame qué le interesa y le doy el precio."',
     '• Nada de la tienda de EE.UU.: ni precio "antes → ahora" ni "cuánto ahorra", ni envío gratis, ni 30 días de devolución, ni cupones, Affirm o PayPal. La Tienda Cuba es venta final.',
     '• El link solo cuando diga que lo quiere comprar o lo pida. No termines con una pregunta.'
   );
@@ -210,7 +210,23 @@ export interface CubaStoreFacts {
   provinces: string[];
   municipalities: number;
   inCubaFee: number | null;
+  /** Municipalities with 24–48 h delivery, by province (site_settings
+   * cuba_in_cuba_municipalities, owner 2026-12-18). Null → province rule. */
+  inCubaArea: Array<{ province: string; municipalities: string[] }> | null;
   zelleEnabled: boolean;
+}
+
+/** "La Habana|Playa,Mayabeque|Bejucal,…" → grouped by province, in order. */
+export function parseInCubaArea(raw: string | null | undefined): Array<{ province: string; municipalities: string[] }> | null {
+  const out: Array<{ province: string; municipalities: string[] }> = [];
+  for (const part of (raw ?? '').split(',')) {
+    const [prov, muni] = part.split('|').map((x) => (x ?? '').trim());
+    if (!prov || !muni) continue;
+    let g = out.find((x) => x.province === prov);
+    if (!g) { g = { province: prov, municipalities: [] }; out.push(g); }
+    if (!g.municipalities.includes(muni)) g.municipalities.push(muni);
+  }
+  return out.length ? out : null;
 }
 
 function cubaUrlFor(sku: string): string {
@@ -244,7 +260,7 @@ export async function loadCubaStoreFacts(): Promise<CubaStoreFacts | null> {
       supabase
         .from('site_settings')
         .select('setting_key, setting_value')
-        .in('setting_key', ['cuba_checkout_enabled', 'cuba_in_cuba_delivery_fee', 'cuba_zelle_enabled'])
+        .in('setting_key', ['cuba_checkout_enabled', 'cuba_in_cuba_delivery_fee', 'cuba_zelle_enabled', 'cuba_in_cuba_municipalities'])
         .eq('is_active', true),
     ]);
     if (prodRes.error || zoneRes.error || setRes.error) {
@@ -286,6 +302,7 @@ export async function loadCubaStoreFacts(): Promise<CubaStoreFacts | null> {
       provinces: Array.from(new Set(zones.map((z) => String(z.province)))).sort(),
       municipalities: zones.length,
       inCubaFee: Number.isFinite(fee) && fee > 0 ? fee : null,
+      inCubaArea: parseInCubaArea(settings.get('cuba_in_cuba_municipalities')),
       zelleEnabled: settings.get('cuba_zelle_enabled') === 'true',
     };
   } catch (err) {
@@ -332,12 +349,28 @@ export function formatCubaStoreBlock(
     );
   }
   if (near.length) {
+    // Owner 2026-12-18: $10 per panel (was $10 for every 3 panels); battery/inverter $10 per unit.
     const feeTxt = f.inCubaFee
-      ? `entrega a domicilio ${money(f.inCubaFee)} por cada 3 paneles (otros productos: ${money(f.inCubaFee)} por unidad)`
+      ? `la entrega a domicilio cuesta ${money(f.inCubaFee)} por cada panel (otros productos: ${money(f.inCubaFee)} por unidad)`
       : 'el costo de entrega se ve en el checkout';
+    const areaTxt = f.inCubaArea
+      ? 'solo en estos municipios — ' +
+        f.inCubaArea
+          .map((g) => {
+            const all = g.province === 'La Habana' && g.municipalities.length >= 15;
+            return all ? `${g.province}: todos sus municipios` : `${g.province}: ${g.municipalities.join(', ')}`;
+          })
+          .join('; ') +
+        '. A cualquier otro municipio NO se entrega (tampoco al resto de Mayabeque o Artemisa): dilo así de claro'
+      : `solo en ${IN_CUBA_PROVINCES.join(' y ')} (todos sus municipios). A otras provincias NO se entrega: dilo así de claro`;
     deliveryLines.push(
-      `• ${near.map((i) => i.name).join(', ')}: se entrega en ${IN_CUBA_DELIVERY_TIME}, solo en ${IN_CUBA_PROVINCES.join(' y ')} (todos sus municipios); ${feeTxt}. A otras provincias NO se entrega: dilo así de claro.`
+      `• ${near.map((i) => i.name).join(', ')}: se entrega en ${IN_CUBA_DELIVERY_TIME}, ${areaTxt}; ${feeTxt}.`
     );
+    if (f.inCubaArea) {
+      deliveryLines.push(
+        '• ANTES de dar el costo de entrega o de confirmar que llega, pregunta en qué municipio vive su familia (decisión del dueño 2026-12-18), como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo." Con el municipio: si está en la lista, di el costo (por panel) y el plazo; si no está, di con amabilidad que por ahora no llegamos a ese municipio. Si dice solo la provincia (por ejemplo "Mayabeque" o "Artemisa"), pide el municipio, porque no llegamos a toda la provincia. Si ya dijo el municipio antes en el chat, no lo vuelvas a preguntar.'
+      );
+    }
   }
 
   return `
@@ -388,11 +421,11 @@ ESTILO EN TEMAS DE CUBA (decisión del dueño 2026-12-17 — manda sobre el larg
 • Máximo DOS datos por mensaje (por ejemplo precio y cuándo llega). Lo demás, cuando lo pregunten.
 • Si pide que le expliques o enseñes (cómo funciona, cómo hacer que dure más, cómo se instala), enséñale con gusto, claro y sencillo, hasta 6 líneas o pasos cortos en total, terminando con el último paso (sin pregunta, sin "Dígame…" ni invitación) y sin ofrecer productos que no pidió.
 • No expliques cómo funciona la tienda ni repitas reglas (pago, carnet, declaración, venta final) si no las preguntó; dilas cuando la persona va a comprar o pregunta.
-• Si la entrega depende de la provincia y no la sabes, pregúntala antes de explicar opciones de varios productos.
-• El link SOLO cuando la persona dice que lo quiere comprar o pide el link. Decir su provincia NO es pedir el link.
-• NO termines con una pregunta (decisión del dueño 2026-12-17). Si te falta un dato, como la provincia, pídelo como frase: "Dígame en qué provincia vive su familia y le confirmo la entrega."
+• Si la entrega depende del lugar y no sabes el municipio, pregúntalo antes de explicar el costo de entrega u opciones de varios productos.
+• El link SOLO cuando la persona dice que lo quiere comprar o pide el link. Decir su municipio o provincia NO es pedir el link.
+• NO termines con una pregunta (decisión del dueño 2026-12-17). Si te falta un dato, como el municipio, pídelo como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."
 • Habla del producto como lo diría una persona ("paneles solares de 590 watts", "una planta eléctrica PECRON de 1500 watts"), no con la ficha técnica; la marca y el modelo solo si los pregunta o va a comprar.
-Ejemplo (estilo pedido por el dueño) — Cliente: "¿Venden paneles solares para Cuba?" → "Sí, tenemos paneles solares de 590 watts con un precio de $115. Se entregan a domicilio en 24 a 48 horas en La Habana y Mayabeque."`;
+Ejemplo (estilo pedido por el dueño) — Cliente: "¿Venden paneles solares para Cuba?" → "Sí, tenemos paneles solares de 590 watts con un precio de $115. Se entregan a domicilio en 24 a 48 horas en La Habana y municipios cercanos. Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."`;
 }
 
 /**
