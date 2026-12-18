@@ -82,7 +82,15 @@ import {
 } from '@/lib/whatsapp';
 import { verifyMetaSignature } from '@/lib/whatsapp-meta';
 import { isOperatorWindowFailure, sendOperatorTemplatePing, SOL_DASHBOARD_URL } from '@/lib/operator-alert';
-import { relayOperatorReply, relayConfirmation, findAlertCustomer, needsHandoffWaitNote } from '@/lib/operator-relay';
+import {
+  relayOperatorReply,
+  relayConfirmation,
+  findAlertCustomer,
+  needsHandoffWaitNote,
+  listWaitingCustomers,
+  sendOperatorTextToCustomer,
+  whichCustomerMessage,
+} from '@/lib/operator-relay';
 import {
   isCubaContext,
   isCubaAdSource,
@@ -374,6 +382,37 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
       if (handled) return;
     }
 
+    // Owner 2026-12-18: a PLAIN message (no swipe) goes to the customer when
+    // exactly one is waiting; a plain "/bot" gives that one back to Sol. With
+    // several waiting, the owner gets the list and is asked to swipe-reply.
+    if (messageType === 'text' && messageText.trim()) {
+      const plain = messageText.trim();
+      const isBareBot = /^\/bot\s*$/i.test(plain);
+      if (isBareBot || !plain.startsWith('/')) {
+        const waiting = await listWaitingCustomers().catch(() => []);
+        if (waiting.length === 1) {
+          if (isBareBot) {
+            await handleOwnerCommand('bot', waiting[0].phone, senderPhone);
+            return;
+          }
+          const relay = await sendOperatorTextToCustomer({
+            customerPhone: waiting[0].phone,
+            operatorMessageId: messageId,
+            text: plain,
+            send: (to, body) => sendWhatsAppMessage(to, body),
+          });
+          console.log(`[WEBHOOK] operator plain reply → only waiting customer ${waiting[0].phone}: ${relay.status}`);
+          const note = relayConfirmation(relay.status, waiting[0].phone, SOL_DASHBOARD_URL);
+          if (note) await sendWhatsAppMessage(senderPhone, note);
+          return;
+        }
+        if (waiting.length > 1) {
+          await sendWhatsAppMessage(senderPhone, whichCustomerMessage(waiting));
+          return;
+        }
+      }
+    }
+
     // The operator line is the owner, never a customer: no sales reply, no lead,
     // no follow-ups. Anything that is not a command gets the command list.
     await sendWhatsAppMessage(
@@ -384,7 +423,7 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
         '/order ORD-… — lo mismo para ese pedido',
         '/order nombre — último pedido pagado de ese cliente',
         '/status — estado de Sol',
-        'Responder a un cliente: desliza su alerta 🚨 o 💬 → Responder y escribe',
+        'Responder a un cliente: escriba aquí si hay uno solo esperando, o deslice su alerta 🚨/💬 → Responder',
         'Devolverlo a Sol: desliza su alerta → Responder "/bot"',
         '/bot +1… — devolver una conversación a Sol',
         '/won +1… — marcar una venta',

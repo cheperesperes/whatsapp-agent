@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'fs';
 import { parseMetaIncomingMessage } from '@/lib/whatsapp-meta';
-import { isOutsideWindowError, relayConfirmation } from '@/lib/operator-relay';
+import { isOutsideWindowError, relayConfirmation, whichCustomerMessage } from '@/lib/operator-relay';
 
 let pass = 0, fail = 0;
 const check = (n: string, ok: boolean) => { ok ? pass++ : fail++; console.log(`  ${ok ? 'PASS' : 'FAIL'} ${n}`); };
@@ -30,7 +30,7 @@ check('window failure explains the 24 h rule', (relayConfirmation('window', '+15
 check('duplicate sends nothing back', relayConfirmation('duplicate', '+1555', 'x') === null);
 
 const wa = readFileSync('lib/whatsapp.ts', 'utf8');
-check('hand-off alert tells how to reply', wa.includes('Para responderle: desliza este mensaje → Responder'));
+check('hand-off alert tells how to reply (plain or swipe)', wa.includes('Para responderle: escriba aquí (si es el único cliente esperando) o deslice este mensaje → Responder'));
 check('both alerts record the link', (wa.match(/recordAlertLink\(wamid, customerPhone\)/g) ?? []).length === 2);
 const hook = readFileSync('app/api/webhook/route.ts', 'utf8');
 check('webhook relays operator swipe-replies before the command list', hook.indexOf('relayOperatorReply({') > 0 && hook.indexOf('relayOperatorReply({') < hook.indexOf("'Oiikon Sol · línea del operador'"));
@@ -47,6 +47,14 @@ check('waiting note sent once per hand-off, stored as not-a-human-answer', hook.
 check('swipe-reply "/bot" uses the alert customer', hook.includes('findAlertCustomer(parsed.contextId)') && hook.includes("handleOwnerCommand('bot', phone, senderPhone)"));
 check('a "/" message is never relayed to a customer', hook.includes("!messageText.trim().startsWith('/')"));
 check('alerts explain swipe "/bot"', wa.includes('Responder "/bot"'));
+
+// Plain replies (owner 2026-12-18)
+check('plain message goes to the only waiting customer', hook.includes('waiting.length === 1') && hook.includes('sendOperatorTextToCustomer({'));
+check('plain "/bot" returns the only waiting customer to Sol', hook.includes("handleOwnerCommand('bot', waiting[0].phone, senderPhone)"));
+check('several waiting → owner gets the list, nothing is sent', hook.includes('whichCustomerMessage(waiting)'));
+const list = whichCustomerMessage([{ phone: '+13055550001', name: 'Ana', reason: 'pide una persona' }, { phone: '+13055550002', name: null, reason: null }]);
+check('list names each waiting customer and how to choose', list.includes('Hay 2 clientes') && list.includes('+13055550001 (Ana)') && list.includes('desliza su alerta'));
+check('plain routing runs after commands and swipe-replies', hook.indexOf('relayOperatorReply({') < hook.indexOf('waiting.length === 1'));
 
 console.log(fail === 0 ? `\n${pass}/${pass} smoke tests passed.` : `\n${pass} passed, ${fail} FAILED.`);
 process.exit(fail === 0 ? 0 : 1);

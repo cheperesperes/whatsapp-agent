@@ -92,7 +92,7 @@ export async function sendHandoffAlert(
     `Razón: ${reason}`,
     `Último mensaje: "${lastCustomerMessage}"`,
     '',
-    'Para responderle: desliza este mensaje → Responder y escribe. Le llega al cliente.',
+    'Para responderle: escriba aquí (si es el único cliente esperando) o deslice este mensaje → Responder. Le llega al cliente.',
     'Para devolverlo a Sol: desliza este mensaje → Responder "/bot".',
   ];
 

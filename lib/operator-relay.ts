@@ -85,6 +85,50 @@ export function relayConfirmation(status: RelayStatus, customerPhone: string, da
   }
 }
 
+export interface WaitingCustomer {
+  phone: string;
+  name: string | null;
+  reason: string | null;
+}
+
+/**
+ * Owner 2026-12-18: WhatsApp customers waiting for the owner — handed off
+ * (not just operator-parked) and active in the last 24 h (WhatsApp only lets a
+ * business write freely within 24 h of the customer's last message).
+ */
+export async function listWaitingCustomers(): Promise<WaitingCustomer[]> {
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const { data } = await createServiceClient()
+    .from('conversations')
+    .select('phone_number, customer_name, escalation_reason')
+    .eq('escalated', true)
+    .eq('channel', 'whatsapp')
+    .not('phone_number', 'is', null)
+    .gt('updated_at', since)
+    .order('updated_at', { ascending: false })
+    .limit(10);
+  return (data ?? [])
+    .filter((c) => (c.escalation_reason as string | null) !== OPERATOR_REPLY_REASON)
+    .map((c) => ({
+      phone: c.phone_number as string,
+      name: (c.customer_name as string | null) ?? null,
+      reason: (c.escalation_reason as string | null) ?? null,
+    }));
+}
+
+/** Message to the owner when more than one customer is waiting. */
+export function whichCustomerMessage(waiting: WaitingCustomer[]): string {
+  const lines = waiting.slice(0, 5).map(
+    (w) => `• ${w.phone}${w.name ? ` (${w.name})` : ''}${w.reason ? ` — ${w.reason.slice(0, 60)}` : ''}`
+  );
+  return [
+    `Hay ${waiting.length} clientes esperándole:`,
+    ...lines,
+    '',
+    'Para responder a uno, desliza su alerta 🚨 o 💬 → Responder. Para devolverlo a Sol: "/bot +1…".',
+  ].join('\n');
+}
+
 export async function relayOperatorReply(args: {
   contextId: string;
   operatorMessageId: string;
@@ -99,6 +143,18 @@ export async function relayOperatorReply(args: {
     .maybeSingle();
   const customerPhone = (link?.customer_phone as string | undefined) ?? null;
   if (!customerPhone) return { status: 'not_alert', customerPhone: null };
+  return sendOperatorTextToCustomer({ customerPhone, operatorMessageId: args.operatorMessageId, text: args.text, send: args.send });
+}
+
+/** Send the owner's text to a customer, save it, keep hand-off rules. */
+export async function sendOperatorTextToCustomer(args: {
+  customerPhone: string;
+  operatorMessageId: string;
+  text: string;
+  send: (to: string, body: string) => Promise<void>;
+}): Promise<{ status: RelayStatus; customerPhone: string | null }> {
+  const sb = createServiceClient();
+  const customerPhone = args.customerPhone;
 
   // Idempotency: a re-delivered webhook must not message the customer twice.
   const { error: dupErr } = await sb
