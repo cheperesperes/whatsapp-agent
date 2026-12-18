@@ -28,6 +28,7 @@ day-to-day tracker that points at those when needed.
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-18 — Sol's first reply in every chat always says it's an AI assistant ("Soy Sol, la asistente virtual de Oiikon." / "I'm Sol, Oiikon's virtual assistant."), added by code when the model skips it; web + WhatsApp (owner OK).
 - 2026-12-17 — Sol teaches when the customer asks (how it works, how to make it last, how to install): clear, up to 6 lines, no closing question, no upsell (owner request). Fridge runtime has one rule: the catalog shows "nevera sola ~X–Y h" per station (fridge average 60–90 W, 80% usable); F1000LFP about 8–12 h (owner OK).
 - 2026-12-17 — Self-check fixes (#388): short first greeting; hand off when asked once or upset; ask EE.UU. o Cuba when unclear; no extra product on spec answers; Cuba page hand-off alerts the owner and gives (561) 698-8477 or info@.
 - 2026-12-17 — Sol's coach now grades on the owner's rules (answer only what was asked, accurate, no pressure, hand off on time). 5 active coach lessons that pushed closing questions, Affirm on "lo voy a pensar", re-pitching and upsells were retired (status `retired`, reversible); a screen now blocks such lessons from coming back. New dashboard scores: "Solo lo que preguntó", "Cierre sin presión", "Pasa a una persona a tiempo".

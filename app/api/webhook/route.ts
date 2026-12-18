@@ -62,6 +62,7 @@ import { extractAndPersist as extractCompetitorMention } from '@/lib/competitor-
 import { normalizeWhatsAppFormatting } from '@/lib/whatsapp-format';
 import { applyPayLinkMarkers, applyPriceMatchMarkers } from '@/lib/paylink';
 import { validateSolReply, extractCheckoutUrls } from '@/lib/validate-reply';
+import { ensureFirstReplyDisclosure } from '@/lib/ai-disclosure';
 import {
   detectLanguageFromHistory,
   formatLanguageLockForPrompt,
@@ -1096,6 +1097,17 @@ async function processWebhookLocked(
           }
         }
       }
+    }
+
+    // ── AI disclosure on the first reply (owner 2026-12-17) ──
+    {
+      const d = ensureFirstReplyDisclosure(
+        cleanMessage,
+        !historyWithoutLast.some((m) => m.role === 'assistant'),
+        detectedLang
+      );
+      if (d.added) console.log(`[WEBHOOK] conv=${conversation.id} added AI disclosure to first reply`);
+      cleanMessage = d.text;
     }
 
     // ── Handle HANDOFF ───────────────────────────────────

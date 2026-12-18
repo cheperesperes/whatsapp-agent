@@ -26,6 +26,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 import { validateSolReply } from '@/lib/validate-reply';
+import { ensureFirstReplyDisclosure } from '@/lib/ai-disclosure';
 import { extractRestockTags, recordRestockInterest } from '@/lib/restock';
 import {
   getOrCreateWebConversation,
@@ -410,7 +411,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         `[VALIDATOR][chat] conv=${conversation.id} :: ${validated.violations.map((v) => `${v.rule}(${v.detail})`).join(' ; ')}`
       );
     }
-    const cleanText = validated.text;
+    // AI disclosure on the first reply (owner 2026-12-17).
+    const disclosed = ensureFirstReplyDisclosure(
+      validated.text,
+      !historyWithoutLast.some((m) => m.role === 'assistant'),
+      detectedLang
+    );
+    if (disclosed.added) console.log(`[chat] conv=${conversation.id} added AI disclosure to first reply`);
+    const cleanText = disclosed.text;
     const blockedSkuSet = new Set(validated.blockedSkus.map((s) => s.toUpperCase()));
     const images = await resolveImages(skus.filter((s) => !blockedSkuSet.has(s.toUpperCase())));
 
