@@ -418,15 +418,8 @@ async function processWebhook(parsed: ParsedIncomingMessage) {
     await sendWhatsAppMessage(
       senderPhone,
       [
-        'Oiikon Sol · línea del operador',
-        '/order — texto para el proveedor del último pedido pagado',
-        '/order ORD-… — lo mismo para ese pedido',
-        '/order nombre — último pedido pagado de ese cliente',
-        '/status — estado de Sol',
-        'Responder a un cliente: escriba aquí si hay uno solo esperando, o deslice su alerta 🚨/💬 → Responder',
-        'Devolverlo a Sol: desliza su alerta → Responder "/bot"',
-        '/bot +1… — devolver una conversación a Sol',
-        '/won +1… — marcar una venta',
+        'No hay ningún cliente esperando.',
+        'Comandos: /status · /order · /won +1… · /bot +1…',
       ].join('\n'),
     );
     return;

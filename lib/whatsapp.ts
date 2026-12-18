@@ -86,14 +86,14 @@ export async function sendHandoffAlert(
   reason: string,
   lastCustomerMessage: string,
 ): Promise<void> {
+  // Owner 2026-12-18: "make it easy" — just type the answer here.
   const lines = [
-    '🚨 HANDOFF',
-    `De: ${customerPhone}`,
-    `Razón: ${reason}`,
+    `🚨 Cliente esperando: ${customerPhone}`,
+    `Motivo: ${reason}`,
     `Último mensaje: "${lastCustomerMessage}"`,
     '',
-    'Para responderle: escriba aquí (si es el único cliente esperando) o deslice este mensaje → Responder. Le llega al cliente.',
-    'Para devolverlo a Sol: desliza este mensaje → Responder "/bot".',
+    'Escriba aquí su respuesta y le llega al cliente.',
+    'Cuando termine, escriba /bot y Sol sigue con él.',
   ];
 
   // Email backup FIRST and never throwing: the WhatsApp alert can be rejected
@@ -109,7 +109,7 @@ export async function sendEscalatedMessageAlert(
   customerPhone: string,
   message: string,
 ): Promise<void> {
-  const alert = `💬 Mensaje de cliente escalado (${customerPhone}):\n"${message}"\n\nPara responderle: desliza este mensaje → Responder.`;
+  const alert = `💬 ${customerPhone} escribió:\n"${message}"\n\nEscriba aquí su respuesta y le llega.`;
   await emailOperatorAlert(`Sol: nuevo mensaje de cliente escalado (${customerPhone})`, [
     `💬 Mensaje de cliente escalado (${customerPhone}):`,
     `"${message}"`,

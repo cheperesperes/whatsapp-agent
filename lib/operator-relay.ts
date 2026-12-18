@@ -122,10 +122,10 @@ export function whichCustomerMessage(waiting: WaitingCustomer[]): string {
     (w) => `• ${w.phone}${w.name ? ` (${w.name})` : ''}${w.reason ? ` — ${w.reason.slice(0, 60)}` : ''}`
   );
   return [
-    `Hay ${waiting.length} clientes esperándole:`,
+    `Hay ${waiting.length} clientes esperando:`,
     ...lines,
     '',
-    'Para responder a uno, desliza su alerta 🚨 o 💬 → Responder. Para devolverlo a Sol: "/bot +1…".',
+    'Para saber a quién va su respuesta, mantenga presionado el mensaje 🚨 o 💬 de ese cliente → Responder, y escriba.',
   ].join('\n');
 }
 
