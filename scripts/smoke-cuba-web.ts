@@ -139,7 +139,7 @@ check('wrong price still flagged', !matchesAnyReference(250, ref.get('F1000LFP')
 // or a test chat); the USA-only filter is skipped only when the block was given.
 const webhook = readFileSync('app/api/webhook/route.ts', 'utf8');
 check('webhook gates Cuba on the staged switch', webhook.includes("process.env.CUBA_WHATSAPP_ENABLED") && webhook.includes('conversation.is_test === true') && webhook.includes('cubaWhatsAppOn &&'));
-check('webhook builds the WhatsApp block', webhook.includes("formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp' })"));
+check('webhook builds the WhatsApp block', webhook.includes("formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp', fromCubaAd: cubaAdChat })"));
 check('webhook skips PayPal pay-links in a Cuba chat', webhook.includes('if (!cubaActive) {'));
 check('webhook applies the business/resale decline', webhook.includes('enforceCubaBusinessRule(cubaUserTexts'));
 check('webhook forbids payment URLs in a Cuba chat', webhook.includes('forbidAllPaymentUrls: cubaActive'));
