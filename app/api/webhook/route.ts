@@ -94,6 +94,7 @@ import {
 import {
   isCubaContext,
   isCubaAdSource,
+  isCubaAdId,
   markCubaAdSource,
   formatCubaArrivalDirective,
   loadCubaStoreFacts,
@@ -805,12 +806,17 @@ async function processWebhookLocked(
     // CUBA_WHATSAPP_ENABLED=true; otherwise only chats marked is_test.
     const cubaWhatsAppOn =
       (process.env.CUBA_WHATSAPP_ENABLED ?? '').toLowerCase() === 'true' || conversation.is_test === true;
-    const fromCubaAd = isCubaAdSource([
-      (conversation as unknown as { ad_source?: string | null }).ad_source,
-      parsed.referral?.headline,
-      parsed.referral?.body,
-      parsed.referral?.sourceUrl,
-    ]);
+    // A click on an ad listed in site_settings 'cuba_ad_ids' counts as a Cuba
+    // ad even when Meta reworded its text (owner 2026-12-18).
+    const cubaAdById = await isCubaAdId(parsed.referral?.sourceId);
+    const fromCubaAd =
+      cubaAdById ||
+      isCubaAdSource([
+        (conversation as unknown as { ad_source?: string | null }).ad_source,
+        parsed.referral?.headline,
+        parsed.referral?.body,
+        parsed.referral?.sourceUrl,
+      ]);
     const cubaAdChat = cubaWhatsAppOn && fromCubaAd;
     let cubaAdProductName: string | null = null;
     // Welcome-back directive for a customer returning after a 3+ day gap.
@@ -838,7 +844,7 @@ async function processWebhookLocked(
       const r = parsed.referral;
       const adSource = markCubaAdSource(
         [r.sourceType, r.headline, r.sourceUrl].filter(Boolean).join(' | ').slice(0, 490) || null,
-        isCubaAdSource([r.headline, r.body, r.sourceUrl])
+        cubaAdById || isCubaAdSource([r.headline, r.body, r.sourceUrl])
       );
       if (adSource || r.ctwaClid) {
         waitUntil(
