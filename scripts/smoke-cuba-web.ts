@@ -54,13 +54,14 @@ const facts: CubaStoreFacts = {
   provinces: ['Artemisa', 'Camagüey', 'Ciego de Ávila', 'Cienfuegos', 'Granma', 'Guantánamo', 'Holguín', 'Isla de la Juventud', 'La Habana', 'Las Tunas', 'Matanzas', 'Mayabeque', 'Pinar del Río', 'Sancti Spíritus', 'Santiago de Cuba', 'Villa Clara'],
   municipalities: 168,
   inCubaFee: 10,
+  inCubaArea: null,
   zelleEnabled: false,
 };
 const block = formatCubaStoreBlock(facts);
 check('block has Cuba prices', block.includes('$483.99') && block.includes('$1,260.99') && block.includes('$115.00'));
 check('block marks pre-order', /E3600LFP — \$1,260\.99 — agotada, se vende en preorden/.test(block));
 check('block: sea 21-45 days, all provinces', block.includes('21 a 45 días') && block.includes('cualquier provincia de Cuba y la Isla de la Juventud'));
-check('block: panel 24-48 h La Habana y Mayabeque, $10 per 3', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 por cada 3 paneles'));
+check('block (no area setting): panel 24-48 h La Habana y Mayabeque, $10 first panel + $5 each extra', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 el primer panel y $5.00 cada panel adicional') && !block.includes('por cada 3 paneles'));
 check('block: TropiPay, no Amex, final sale', block.includes('TropiPay') && block.includes('American Express') && block.includes('VENTA FINAL'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
 check('block: no mipymes/TCP', block.includes('mipymes, TCP'));
@@ -168,7 +169,7 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
 {
   const b = formatCubaStoreBlock(facts, { channel: 'whatsapp' });
   check('Cuba style: no closing question rule', b.includes('NO termines con una pregunta'));
-  check('Cuba example ends without a question', /\$115\. Se entregan a domicilio en 24 a 48 horas en La Habana y Mayabeque\."/.test(b));
+  check('Cuba example ends without a question (asks municipality as a sentence)', /\$115\. Se entregan a domicilio en 24 a 48 horas en La Habana y municipios cercanos\. Dígame en qué municipio vive su familia y le confirmo la entrega y su costo\."/.test(b));
   const solSrc = readFileSync('lib/anthropic.ts', 'utf8');
   check('global style: no closing question (all of Sol)', solSrc.includes('SIN PREGUNTA AL FINAL (decisión del dueño 2026-12-17)'));
   check('global style: 1 a 3 líneas, máximo DOS datos', solSrc.includes('1 a 3 líneas cortas') && solSrc.includes('máximo DOS datos'));
@@ -190,7 +191,13 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   check('global: no extra closing line', solSrc3.includes('SIN LÍNEA EXTRA AL FINAL') && solSrc3.includes('cuántos paneles'));
   check('global: polite, not over', solSrc3.includes('CORTÉS SIN EXAGERAR') && solSrc3.includes('máximo un emoji'));
   check('global: ask a fact only if needed for THE question', solSrc3.includes('Pide un dato SOLO si lo necesitas para responder lo que preguntó'));
-  check('Cuba: province is not a link request', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('Decir su provincia NO es pedir el link'));
+  {
+    const wb = formatCubaStoreBlock(facts, { channel: 'whatsapp' });
+    check('Cuba: province alone is not enough for the link', wb.includes('Decir solo la provincia NO basta para mandar el link'));
+    check('Cuba: link with a confirmed in-area municipality (owner 2026-12-19)', wb.includes('en el mensaje donde confirmas que su municipio está en la zona de entrega'));
+    check('Cuba: no link outside the area', wb.includes('Si el municipio no está en la zona, NO mandes link.'));
+    check('Cuba: never a link in the first message', wb.includes('Nunca pongas el link en el primer mensaje del chat.'));
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

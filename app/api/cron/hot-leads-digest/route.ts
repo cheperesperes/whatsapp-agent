@@ -96,13 +96,21 @@ export async function GET(req: NextRequest): Promise<Response> {
     .limit(MAX_LEADS);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
-  const { data: handoffs } = await sb
+  const { data: handoffRows } = await sb
     .from('handoffs')
     .select('conversation_id, reason, last_customer_message, created_at')
     .eq('resolved', false)
     .gte('created_at', since7d)
     .order('created_at', { ascending: false })
-    .limit(6);
+    .limit(30);
+  // Owner 2026-12-18: test chats (is_test) are not customers — leave their
+  // open hand-offs out of the digest, like the leads list above.
+  const hIds = Array.from(new Set((handoffRows ?? []).map((h) => h.conversation_id).filter(Boolean)));
+  const { data: testConvs } = hIds.length
+    ? await sb.from('conversations').select('id').in('id', hIds).eq('is_test', true)
+    : { data: [] as Array<{ id: string }> };
+  const testIds = new Set((testConvs ?? []).map((c) => c.id as string));
+  const handoffs = (handoffRows ?? []).filter((h) => !testIds.has(h.conversation_id as string)).slice(0, 6);
 
   const list = (leads ?? []) as Lead[];
   if (list.length === 0 && (handoffs ?? []).length === 0) {
