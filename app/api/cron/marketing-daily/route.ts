@@ -25,6 +25,7 @@ import { loadMemory, consolidateMemory, formatMemoryForPrompt } from '@/lib/mark
 import { createServiceClient, getProductImages, loadActiveOffers, loadProductCosts, applyLivePricing } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 

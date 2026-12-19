@@ -5,6 +5,7 @@ import { notifyOrder } from '@/lib/order-notify';
 import { trackingConfigured, registerTracking, getDeliveryStatus } from '@/lib/tracking';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 

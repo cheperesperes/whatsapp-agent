@@ -12,6 +12,7 @@ import {
 } from '@/lib/handoff-reminder';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 

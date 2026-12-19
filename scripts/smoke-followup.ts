@@ -10,6 +10,7 @@ import {
   extractProductModel,
   formatFirstName,
   hasPriorFollowup,
+  isInCurrentWindow,
   FOLLOWUP_MARKER_PATTERNS,
 } from '../lib/followup';
 
@@ -157,6 +158,15 @@ check('ES draft: no double-asterisk', /\*\*/.test(esWithModelAndName), false);
 check('ES draft: no double-tilde', /~~/.test(esWithModelAndName), false);
 check('EN draft: no double-asterisk', /\*\*/.test(enWithModelAndName), false);
 check('EN draft: no double-tilde', /~~/.test(enWithModelAndName), false);
+
+// ── Conversation window (owner 2026-12-19) ────────────────────
+// Real case: customer quoted in June, wrote about something else on Dec 19 —
+// the June quote/nudge must not count for the Dec 19 window.
+const lastInbound = '2026-12-19T05:01:06Z';
+check('window: June quote is outside', isInCurrentWindow('2026-06-11T00:01:00Z', lastInbound), false);
+check('window: June nudge does not count', isInCurrentWindow('2026-06-11T18:01:00Z', lastInbound), false);
+check('window: quote right after the inbound is inside', isInCurrentWindow('2026-12-19T05:01:09Z', lastInbound), true);
+check('window: nudge later the same day is inside', isInCurrentWindow('2026-12-19T13:05:32Z', lastInbound), true);
 
 // ── Summary ───────────────────────────────────────────────────
 

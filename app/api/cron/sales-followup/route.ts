@@ -15,6 +15,7 @@ import { detectLanguage } from '@/lib/language';
 import { isInQuietHours, timezoneFromPhone } from '@/lib/timezone';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
@@ -210,10 +211,15 @@ export async function GET(req: NextRequest) {
     }
 
     // One automated touch-1 max: ledger row OR legacy text marker → skip.
-    const { count: nudgeCount } = await supabase
+    const { count: nudgeCount, error: ledgerReadErr } = await supabase
       .from('sol_followups')
       .select('id', { count: 'exact', head: true })
       .eq('conversation_id', c.id);
+    // Fail closed (owner 2026-12-19): if the ledger can't be read, don't nudge.
+    if (ledgerReadErr) {
+      skipped.push({ conversation_id: c.id, reason: 'ledger_read_failed', detail: ledgerReadErr.message });
+      continue;
+    }
     const assistantMsgs = msgs.filter((m) => m.role === 'assistant').map((m) => ({ content: m.content }));
     if ((nudgeCount ?? 0) > 0 || hasPriorFollowup(assistantMsgs)) {
       skipped.push({ conversation_id: c.id, reason: 'already_nudged' });

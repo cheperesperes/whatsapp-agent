@@ -134,6 +134,16 @@ export function buildFollowupDraft(input: FollowupInput): string {
 }
 
 /**
+ * Owner 2026-12-19: a nudge belongs to ONE conversation window — the time since
+ * the customer's last message. A quote or a nudge from an older chat (a
+ * customer who wrote in June and again today) must not be followed up, and an
+ * old nudge must not count as "touch 1" that unlocks a second one months later.
+ */
+export function isInCurrentWindow(createdAt: string, lastInboundAt: string): boolean {
+  return Date.parse(createdAt) >= Date.parse(lastInboundAt);
+}
+
+/**
  * True if any of the last N assistant messages look like a follow-up we
  * already sent. Caller passes the raw message rows in any order — we only
  * care whether at least one matches the marker patterns.

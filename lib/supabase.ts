@@ -21,6 +21,8 @@ import type {
 } from './types';
 
 // ── Server-side client (service role — full access) ─────────
+const noStoreFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' });
+
 export function createServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -31,8 +33,14 @@ export function createServiceClient() {
 
   return createClient(url, key, {
     auth: { persistSession: false },
+    // Owner 2026-12-19: Next 14 cached the follow-up crons' GET reads (message
+    // tail, nudge count) between hourly runs, so the "already nudged" guards saw
+    // stale data and one customer got the same nudge 4 times. Every server-side
+    // read must hit the database.
+    global: { fetch: noStoreFetch },
   });
 }
+
 
 // ── Browser client (anon key — for frontend auth) ──────────
 // Uses @supabase/ssr's createBrowserClient so sessions are persisted as
