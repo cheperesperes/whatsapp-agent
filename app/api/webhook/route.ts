@@ -94,7 +94,8 @@ import {
 import {
   isCubaContext,
   isCubaAdSource,
-  isCubaAdId,
+  loadCubaAdRules,
+  cubaAdClickReason,
   markCubaAdSource,
   formatCubaArrivalDirective,
   loadCubaStoreFacts,
@@ -806,9 +807,20 @@ async function processWebhookLocked(
     // CUBA_WHATSAPP_ENABLED=true; otherwise only chats marked is_test.
     const cubaWhatsAppOn =
       (process.env.CUBA_WHATSAPP_ENABLED ?? '').toLowerCase() === 'true' || conversation.is_test === true;
-    // A click on an ad listed in site_settings 'cuba_ad_ids' counts as a Cuba
-    // ad even when Meta reworded its text (owner 2026-12-18).
-    const cubaAdById = await isCubaAdId(parsed.referral?.sourceId);
+    // A fresh ad click is a Cuba chat when the ad is on site_settings
+    // 'cuba_ad_ids' (owner 2026-12-18: Meta may reword the ad) or, with
+    // 'cuba_ad_spanish_default' on, when the customer writes in Spanish
+    // (owner 2026-12-19: our ads are Cuba ads). Settings read only for ad clicks.
+    const cubaAdRules =
+      String(parsed.referral?.sourceType ?? '').toLowerCase() === 'ad' ? await loadCubaAdRules() : null;
+    const cubaAdClick = cubaAdClickReason({
+      sourceType: parsed.referral?.sourceType,
+      sourceId: parsed.referral?.sourceId,
+      lang: detectedLang,
+      rules: cubaAdRules,
+    });
+    if (cubaAdClick) console.log(`[WEBHOOK] Cuba ad click for ${senderPhone} (by ${cubaAdClick})`);
+    const cubaAdById = cubaAdClick !== null;
     const fromCubaAd =
       cubaAdById ||
       isCubaAdSource([

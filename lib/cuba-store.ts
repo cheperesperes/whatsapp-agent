@@ -73,28 +73,59 @@ export function cubaAdIdMatches(sourceId: string | null | undefined, raw: string
   return /^\d{6,25}$/.test(id) && parseCubaAdIds(raw).has(id);
 }
 
-/** Owner 2026-12-18: with Meta's "text improvements" on, Meta may reword the ad,
- * and a reworded version could leave out every Cuba word. Meta still sends the
- * ad's ID with the click, so an ad listed in site_settings 'cuba_ad_ids' is a
- * Cuba ad whatever its wording. Reads the database only when the message came
- * from an ad; on any error it returns false (the text check still applies). */
-export async function isCubaAdId(sourceId: string | null | undefined): Promise<boolean> {
-  if (!/^\d{6,25}$/.test(String(sourceId ?? '').trim())) return false;
+/** Owner settings for chats that start from a Meta ad (site_settings):
+ * - cuba_ad_ids: Meta ad IDs that are Tienda Cuba ads (comma separated).
+ * - cuba_ad_spanish_default: 'true' = a chat that starts from ANY ad and is
+ *   written in Spanish is a Cuba chat (owner 2026-12-19: "Focus on Cuba first.
+ *   The ad is Cuba related; if the customer writes in Spanish it is for Cuba").
+ *   Turn it off ('false') while a U.S. WhatsApp ad runs. */
+export interface CubaAdRules {
+  idsRaw: string;
+  spanishDefault: boolean;
+}
+
+export function parseCubaAdRules(
+  rows: Array<{ setting_key?: string | null; setting_value?: string | null }> | null | undefined
+): CubaAdRules {
+  const get = (k: string) => (rows ?? []).find((r) => r?.setting_key === k)?.setting_value ?? '';
+  return {
+    idsRaw: String(get('cuba_ad_ids')),
+    spanishDefault: String(get('cuba_ad_spanish_default')).trim().toLowerCase() === 'true',
+  };
+}
+
+/** Is this ad click a Tienda Cuba chat? Only for a fresh click on an ad
+ * (Meta's referral source_type 'ad'): its ID is on the list, or the owner's
+ * Spanish rule is on and the customer writes in Spanish. Pure. */
+export function cubaAdClickReason(opts: {
+  sourceType: string | null | undefined;
+  sourceId: string | null | undefined;
+  lang: string | null | undefined;
+  rules: CubaAdRules | null;
+}): 'id' | 'spanish' | null {
+  if (!opts.rules || String(opts.sourceType ?? '').toLowerCase() !== 'ad') return null;
+  if (cubaAdIdMatches(opts.sourceId, opts.rules.idsRaw)) return 'id';
+  if (opts.rules.spanishDefault && opts.lang === 'es') return 'spanish';
+  return null;
+}
+
+/** Reads the two settings. Call only for a message that came from an ad;
+ * on any error it returns null and the ad-text check still applies. */
+export async function loadCubaAdRules(): Promise<CubaAdRules | null> {
   try {
     const { data, error } = await createServiceClient()
       .from('site_settings')
-      .select('setting_value')
-      .eq('setting_key', 'cuba_ad_ids')
-      .eq('is_active', true)
-      .maybeSingle();
+      .select('setting_key, setting_value')
+      .in('setting_key', ['cuba_ad_ids', 'cuba_ad_spanish_default'])
+      .eq('is_active', true);
     if (error) {
-      console.warn('[cuba-store] cuba_ad_ids read failed:', error.message);
-      return false;
+      console.warn('[cuba-store] cuba ad settings read failed:', error.message);
+      return null;
     }
-    return cubaAdIdMatches(sourceId, (data as { setting_value?: string | null } | null)?.setting_value);
+    return parseCubaAdRules(data as Array<{ setting_key?: string | null; setting_value?: string | null }>);
   } catch (err) {
-    console.warn('[cuba-store] cuba_ad_ids read threw:', err);
-    return false;
+    console.warn('[cuba-store] cuba ad settings read threw:', err);
+    return null;
   }
 }
 
