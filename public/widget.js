@@ -420,6 +420,10 @@
     '}',
     '#oiikon-sol-bubble:hover{transform:scale(1.05);}',
     '#oiikon-sol-bubble[data-open="true"]{display:none;}',
+    // Tienda Cuba (oiikon.com/cuba): hide the closed bubble and its teaser while
+    // a store sheet (.ovl = cart, product, delivery area) is open, so they never
+    // cover the cart total or buttons on phones. No other page uses .ovl.
+    'body:has(.ovl.on,.ovl[open]) #oiikon-sol-bubble,body:has(.ovl.on,.ovl[open]) #oiikon-sol-teaser{display:none!important;}',
     // ── Teaser tooltip (shown above the closed bubble) ──
     '#oiikon-sol-teaser{',
     '  position:fixed;right:90px;bottom:128px;max-width:260px;',
