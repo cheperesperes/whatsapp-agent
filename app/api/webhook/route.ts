@@ -1044,6 +1044,12 @@ async function processWebhookLocked(
       ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp', fromCubaAd: cubaAdChat })
       : '';
     const cubaActive = cubaStoreBlock.length > 0;
+    // Owner 2026-12-19: "Only Spanish". Every Tienda Cuba chat is answered in
+    // Spanish, whatever language the customer or Meta's preset ad text used.
+    // Other chats keep the customer's language.
+    const replyLang: typeof detectedLang = cubaActive ? 'es' : detectedLang;
+    const replyLanguageLock = cubaActive ? formatLanguageLockForPrompt('es') : languageLock;
+    if (cubaActive && detectedLang !== 'es') console.log(`[WEBHOOK][cuba] conv=${conversation.id} customer language ${detectedLang} → replying in Spanish (Cuba chat)`);
     // First reply of a Cuba chat, or a fresh click on a Cuba ad: the U.S.
     // turn-1 directive (price anchor, free U.S. shipping, 30-day returns) is
     // replaced by the Tienda Cuba one (owner 2026-12-18).
@@ -1065,7 +1071,7 @@ async function processWebhookLocked(
       profilePrompt + dispatchedPrompt,
       intentHint,
       competitorPrompt,
-      languageLock,
+      replyLanguageLock,
       firstContactDirective,
       dynamicDirectives + orderBlock,
       'whatsapp',
@@ -1197,7 +1203,7 @@ async function processWebhookLocked(
       const stock = stripInCubaStockClaims(cleanMessage);
       if (stock.removed) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} removed "ya está en Cuba" phrasing`);
       cleanMessage = stock.text;
-      const biz = enforceCubaBusinessRule(cubaUserTexts, cleanMessage, detectedLang === 'en' ? 'en' : 'es');
+      const biz = enforceCubaBusinessRule(cubaUserTexts, cleanMessage, 'es');
       if (biz.enforced) {
         console.warn(`[WEBHOOK][cuba] conv=${conversation.id} business/resale request — fixed decline sent`);
         // A business/resale request is declined, never handed to a person.
@@ -1220,7 +1226,7 @@ async function processWebhookLocked(
         // style answers with product + price (owner 2026-12-18).
         holdPriceAndLink: isTurn1AdArrival && !cubaActive,
         orderContext: orderVerified,
-        language: detectedLang === 'en' || detectedLang === 'fr' || detectedLang === 'ht' ? detectedLang : 'es',
+        language: replyLang === 'en' || replyLang === 'fr' || replyLang === 'ht' ? replyLang : 'es',
         // Tienda Cuba: no payment URL of any kind in the chat, and the Cuba
         // store's own (pre-order) products may be pitched.
         forbidAllPaymentUrls: cubaActive || undefined,
@@ -1246,7 +1252,7 @@ async function processWebhookLocked(
       const d = ensureFirstReplyDisclosure(
         cleanMessage,
         !historyWithoutLast.some((m) => m.role === 'assistant'),
-        detectedLang
+        replyLang
       );
       if (d.added) console.log(`[WEBHOOK] conv=${conversation.id} added AI disclosure to first reply`);
       cleanMessage = d.text;

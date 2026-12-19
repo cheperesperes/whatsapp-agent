@@ -6,7 +6,7 @@
  */
 import { parseCubaAdIds, cubaAdIdMatches, isCubaAdSource, markCubaAdSource, parseCubaAdRules, cubaAdClickReason } from '../lib/cuba-store';
 import { readFileSync } from 'fs';
-import { detectLanguageFromHistory } from '../lib/language';
+import { detectLanguageFromHistory, formatLanguageLockForPrompt } from '../lib/language';
 
 let pass = 0;
 let fail = 0;
@@ -76,6 +76,15 @@ check('real: phone-ad Spanish chat → Cuba', cubaAdClickReason({ sourceType: 'a
   check('webhook: saved ad_source marked too', route.includes('cubaAdById || isCubaAdSource([r.headline, r.body, r.sourceUrl])'));
   check('webhook: language known before the Cuba check', route.indexOf('const detectedLang = detectLanguageFromHistory(') < route.indexOf('cubaAdClickReason({'));
   check('webhook: still gated by CUBA_WHATSAPP_ENABLED', route.includes('const cubaAdChat = cubaWhatsAppOn && fromCubaAd;'));
+
+  // ── 5b. Owner 2026-12-19: Cuba chats answered only in Spanish ──
+  check('spanish-only: reply language is Spanish in Cuba chats', route.includes("const replyLang: typeof detectedLang = cubaActive ? 'es' : detectedLang;"));
+  check('spanish-only: Spanish language lock for Cuba chats', route.includes("const replyLanguageLock = cubaActive ? formatLanguageLockForPrompt('es') : languageLock;"));
+  check('spanish-only: the model gets that lock', /replyLanguageLock,\s*firstContactDirective,/.test(route));
+  check('spanish-only: business-rule decline in Spanish', route.includes("enforceCubaBusinessRule(cubaUserTexts, cleanMessage, 'es')"));
+  check('spanish-only: AI disclosure follows the reply language', /m\.role === 'assistant'\),\s*replyLang\s*\);/.test(route));
+  check('spanish-only: Cuba mode known before the lock is used', route.indexOf('const cubaActive = cubaStoreBlock.length > 0;') < route.indexOf('replyLanguageLock,'));
+  check('spanish-only: Spanish lock text says ESPAÑOL', /ESPAÑOL|SPANISH/i.test(formatLanguageLockForPrompt('es')));
 
   // ── 6. Migrations ──
   const sql = readFileSync('supabase/migrations/20261218_cuba_ad_ids_setting.sql', 'utf8');
