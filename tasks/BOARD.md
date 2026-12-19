@@ -22,7 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol knows a Cuba ad by its Meta ad ID** — owner 2026-12-18, after turning on Meta's "text improvements" (Meta may reword the ad). A WhatsApp click from an ad listed in site_settings `cuba_ad_ids` starts in Cuba mode whatever the wording; first ID = the Christmas Waaree ad 120253899342030130. New Cuba ads: add the ID to the setting, no deploy. (PR pending owner OK; migration 20261218_cuba_ad_ids_setting.sql applied together with the merge)
+- [ ] **Spanish ad chats = Cuba chats** — owner 2026-12-19: "Focus on Cuba first. The ad is Cuba related; if the customer writes in Spanish it is for Cuba." A WhatsApp chat that starts from any Meta ad and is written in Spanish starts in Tienda Cuba mode (switch: site_settings `cuba_ad_spanish_default`, turn off while a U.S. WhatsApp ad runs). (PR pending owner OK; migration 20261219_cuba_ad_spanish_default.sql applied with the merge)
 - [ ] **Sol ready for the Cuba Christmas panel ad (diaspora)** — owner 2026-12-18. A chat that comes from a Cuba ad assumes the buyer is outside Cuba buying for family there (never asks "EE.UU. o Cuba"); first reply uses only Tienda Cuba facts (product, $115, $10 per 3 panels, 24–48 h, La Habana y Mayabeque) — no U.S. price anchor, free shipping, 30-day returns, coupons or U.S. links. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
@@ -30,6 +30,7 @@ day-to-day tracker that points at those when needed.
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-18 — Sol knows a Cuba ad by its Meta ad ID (PR #395): a WhatsApp click from an ad listed in site_settings `cuba_ad_ids` starts in Cuba mode even if Meta rewords the ad. IDs: Christmas Waaree ad 120253899342030130; phone-made ad 120251236367410086 (added 2026-12-19, owner OK).
 - 2026-12-18 — Owner can reply from WhatsApp without swiping: when exactly one customer is waiting (handed off, active in the last 24 h), a plain message from the owner line goes to that customer and a plain "/bot" returns them to Sol; with several waiting, the owner gets the list (owner choice after the 0580/702 test).
 - 2026-12-18 — Reply to a handed-off customer from WhatsApp: swipe "Reply" on the 🚨/💬 alert and Sol sends it to that customer (✅/❌ confirmation; 24 h rule explained). New tables operator_alert_links + operator_relays (RLS on). Hand-off only when the customer asks for a person, is upset, or has an order/payment problem — a missing fact (e.g. warranty) gets "No tengo ese dato confirmado. Si quiere, una persona del equipo se lo confirma." Sol no longer adds Cuba info when the message doesn't mention Cuba. CUBA_WHATSAPP_ENABLED=true in Production (owner OK).
 - 2026-12-18 — Sol's first reply in every chat always says it's an AI assistant ("Soy Sol, la asistente virtual de Oiikon." / "I'm Sol, Oiikon's virtual assistant."), added by code when the model skips it; web + WhatsApp (owner OK).

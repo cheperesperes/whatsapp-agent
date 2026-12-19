@@ -4,8 +4,9 @@
  * Run with: npx tsx scripts/smoke-cuba-ad-id.ts
  * Pure functions only — no Supabase, no Anthropic key needed.
  */
-import { parseCubaAdIds, cubaAdIdMatches, isCubaAdId, isCubaAdSource, markCubaAdSource } from '../lib/cuba-store';
+import { parseCubaAdIds, cubaAdIdMatches, isCubaAdSource, markCubaAdSource, parseCubaAdRules, cubaAdClickReason } from '../lib/cuba-store';
 import { readFileSync } from 'fs';
+import { detectLanguageFromHistory } from '../lib/language';
 
 let pass = 0;
 let fail = 0;
@@ -38,23 +39,52 @@ check('reworded text alone is NOT recognized', !isCubaAdSource([reworded, 'Panel
 check('…but the ad id is', cubaAdIdMatches(WAAREE_AD, WAAREE_AD));
 check('saved ad_source gets the cuba marker', /\| cuba$/.test(markCubaAdSource('ad | Panel solar 590 W — $115 | https://fb.me/x', true) ?? ''));
 
-// ── 4. No database read when the message is not from an ad ──
-(async () => {
-  check('isCubaAdId: null source id → false (no DB read)', (await isCubaAdId(null)) === false);
-  check('isCubaAdId: non-numeric → false (no DB read)', (await isCubaAdId('post_123')) === false);
+// ── 4. Owner rule 2026-12-19: Spanish ad chats are Cuba chats ──
+const PHONE_AD = '120251236367410086';
+const rulesOn = parseCubaAdRules([
+  { setting_key: 'cuba_ad_ids', setting_value: `${WAAREE_AD},${PHONE_AD}` },
+  { setting_key: 'cuba_ad_spanish_default', setting_value: 'true' },
+]);
+const rulesOff = parseCubaAdRules([{ setting_key: 'cuba_ad_ids', setting_value: WAAREE_AD }]);
+check('rules: ids + spanish on', rulesOn.spanishDefault && rulesOn.idsRaw.includes(PHONE_AD));
+check('rules: spanish off when row missing', rulesOff.spanishDefault === false);
+check('rules: "TRUE " counts as on', parseCubaAdRules([{ setting_key: 'cuba_ad_spanish_default', setting_value: 'TRUE ' }]).spanishDefault);
+check('rules: "false" is off', !parseCubaAdRules([{ setting_key: 'cuba_ad_spanish_default', setting_value: 'false' }]).spanishDefault);
+const NEW_AD = '120299999999999999';
+check('click: listed ad, English → id', cubaAdClickReason({ sourceType: 'ad', sourceId: WAAREE_AD, lang: 'en', rules: rulesOn }) === 'id');
+check('click: unlisted ad, Spanish, rule on → spanish', cubaAdClickReason({ sourceType: 'ad', sourceId: NEW_AD, lang: 'es', rules: rulesOn }) === 'spanish');
+check('click: unlisted ad, English, rule on → not Cuba', cubaAdClickReason({ sourceType: 'ad', sourceId: NEW_AD, lang: 'en', rules: rulesOn }) === null);
+check('click: unlisted ad, Spanish, rule off → not Cuba', cubaAdClickReason({ sourceType: 'ad', sourceId: NEW_AD, lang: 'es', rules: rulesOff }) === null);
+check('click: organic post (not an ad), Spanish → not Cuba', cubaAdClickReason({ sourceType: 'post', sourceId: NEW_AD, lang: 'es', rules: rulesOn }) === null);
+check('click: no referral → not Cuba', cubaAdClickReason({ sourceType: null, sourceId: null, lang: 'es', rules: rulesOn }) === null);
+check('click: settings unreadable → not Cuba', cubaAdClickReason({ sourceType: 'ad', sourceId: WAAREE_AD, lang: 'es', rules: null }) === null);
+check('click: "AD" upper case still an ad', cubaAdClickReason({ sourceType: 'AD', sourceId: NEW_AD, lang: 'es', rules: rulesOn }) === 'spanish');
 
+// Real first messages from the Dec 18–19 ad chats
+const esFirst = detectLanguageFromHistory(['¡Hola! Quiero más información'], null);
+const enFirst = detectLanguageFromHistory(['Hello! Can I get more info on this?'], null);
+check('real: "¡Hola! Quiero más información" is Spanish', esFirst === 'es');
+check('real: "Hello! Can I get more info on this?" is English', enFirst === 'en');
+check('real: phone-ad Spanish chat → Cuba', cubaAdClickReason({ sourceType: 'ad', sourceId: NEW_AD, lang: esFirst, rules: rulesOn }) === 'spanish');
+
+(async () => {
   // ── 5. Webhook wiring ──
   const route = readFileSync('app/api/webhook/route.ts', 'utf8');
-  check('webhook: reads the ad id from the referral', route.includes('await isCubaAdId(parsed.referral?.sourceId)'));
-  check('webhook: id OR text makes it a Cuba ad', /const fromCubaAd =\s*cubaAdById \|\|\s*isCubaAdSource\(/.test(route));
-  check('webhook: saved ad_source marked by id too', route.includes('cubaAdById || isCubaAdSource([r.headline, r.body, r.sourceUrl])'));
+  check('webhook: settings read only for ad clicks', route.includes("=== 'ad' ? await loadCubaAdRules() : null"));
+  check('webhook: uses the detected language', /cubaAdClickReason\(\{[\s\S]*?lang: detectedLang,/.test(route));
+  check('webhook: id/Spanish OR text makes it a Cuba ad', /const fromCubaAd =\s*cubaAdById \|\|\s*isCubaAdSource\(/.test(route));
+  check('webhook: saved ad_source marked too', route.includes('cubaAdById || isCubaAdSource([r.headline, r.body, r.sourceUrl])'));
+  check('webhook: language known before the Cuba check', route.indexOf('const detectedLang = detectLanguageFromHistory(') < route.indexOf('cubaAdClickReason({'));
   check('webhook: still gated by CUBA_WHATSAPP_ENABLED', route.includes('const cubaAdChat = cubaWhatsAppOn && fromCubaAd;'));
 
-  // ── 6. Migration ──
+  // ── 6. Migrations ──
   const sql = readFileSync('supabase/migrations/20261218_cuba_ad_ids_setting.sql', 'utf8');
   check('migration: setting key', sql.includes("'cuba_ad_ids'"));
   check('migration: Waaree ad id', sql.includes(`'${WAAREE_AD}'`));
   check('migration: does not overwrite an existing row', sql.includes('where not exists'));
+  const sql2 = readFileSync('supabase/migrations/20261219_cuba_ad_spanish_default.sql', 'utf8');
+  check('migration 2: Spanish rule setting on', sql2.includes("'cuba_ad_spanish_default'") && sql2.includes("'true'"));
+  check('migration 2: insert only if missing', sql2.includes('where not exists'));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
