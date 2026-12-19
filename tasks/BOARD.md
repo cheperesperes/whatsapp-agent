@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Cuba chats answered only in Spanish** — owner 2026-12-19 ("No inglés only Spanish", "Only Spanish"). A WhatsApp chat in Tienda Cuba mode gets Spanish replies even when the customer (or Meta's preset ad text) writes in English; other chats keep the customer's language. (PR pending owner OK)
 - [ ] **Spanish ad chats = Cuba chats** — owner 2026-12-19: "Focus on Cuba first. The ad is Cuba related; if the customer writes in Spanish it is for Cuba." A WhatsApp chat that starts from any Meta ad and is written in Spanish starts in Tienda Cuba mode (switch: site_settings `cuba_ad_spanish_default`, turn off while a U.S. WhatsApp ad runs). (PR pending owner OK; migration 20261219_cuba_ad_spanish_default.sql applied with the merge)
 - [ ] **Sol ready for the Cuba Christmas panel ad (diaspora)** — owner 2026-12-18. A chat that comes from a Cuba ad assumes the buyer is outside Cuba buying for family there (never asks "EE.UU. o Cuba"); first reply uses only Tienda Cuba facts (product, $115, $10 per 3 panels, 24–48 h, La Habana y Mayabeque) — no U.S. price anchor, free shipping, 30-day returns, coupons or U.S. links. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
