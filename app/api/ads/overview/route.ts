@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
     .from('conversations')
     .select('phone_number, ad_source, lead_quality, converted_at, created_at')
     .eq('channel', 'whatsapp')
+    .eq('is_test', false)
     .gte('created_at', since);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

@@ -116,6 +116,7 @@ export async function GET(req: NextRequest) {
     .from('conversations')
     .select('id, phone_number, customer_name, converted_at, updated_at')
     .eq('channel', 'whatsapp')
+    .eq('is_test', false)
     .eq('opted_out', false)
     .eq('escalated', false)
     .neq('status', 'closed')

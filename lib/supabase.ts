@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { isTestPhone, isTestWebSession } from './test-chats';
 import { createBrowserClient as createBrowserClientSSR } from '@supabase/ssr';
 import type {
   Conversation,
@@ -149,6 +150,7 @@ export async function getOrCreateConversation(
       status: 'active',
       escalated: false,
       channel: 'whatsapp',
+      is_test: isTestPhone(canonical),
     })
     .select()
     .single();
@@ -211,6 +213,7 @@ export async function getOrCreateWebConversation(
       customer_segment: 'unknown',
       status: 'active',
       escalated: false,
+      is_test: isTestWebSession(sessionId),
     })
     .select()
     .single();
@@ -1360,11 +1363,11 @@ export async function getDashboardStats() {
 
   const [{ count: total }, { count: active }, { count: escalated }, { count: closed }, { count: msgsToday }] =
     await Promise.all([
-      supabase.from('conversations').select('*', { count: 'exact', head: true }),
-      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('status', 'escalated'),
-      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('status', 'closed'),
-      supabase.from('messages').select('*', { count: 'exact', head: true }).gte('created_at', today.toISOString()),
+      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false),
+      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false).eq('status', 'active'),
+      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false).eq('status', 'escalated'),
+      supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false).eq('status', 'closed'),
+      supabase.from('messages').select('id, conversations!inner(is_test)', { count: 'exact', head: true }).eq('conversations.is_test', false).gte('created_at', today.toISOString()),
     ]);
 
   return {
@@ -1767,6 +1770,7 @@ export async function listLostCustomers(opts: {
     .from('conversations')
     .select('id, phone_number, customer_name, escalated, opted_out, status, updated_at')
     .eq('opted_out', false)
+    .eq('is_test', false)
     .neq('status', 'closed')
     .lt('updated_at', cutoff)
     .order('updated_at', { ascending: false })
@@ -1839,17 +1843,19 @@ export async function getOverviewMetrics(windowDays = 7): Promise<OverviewMetric
     { count: conversions },
     { data: deepData },
   ] = await Promise.all([
-    supabase.from('conversations').select('*', { count: 'exact', head: true }).gte('created_at', since),
-    supabase.from('messages').select('*', { count: 'exact', head: true }).eq('role', 'user').gte('created_at', since),
-    supabase.from('messages').select('*', { count: 'exact', head: true }).eq('role', 'assistant').gte('created_at', since),
-    supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('escalated', true).gte('updated_at', since),
+    // Owner 2026-12-19: test chats (is_test) are not customers — left out of every metric.
+    supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false).gte('created_at', since),
+    supabase.from('messages').select('id, conversations!inner(is_test)', { count: 'exact', head: true }).eq('conversations.is_test', false).eq('role', 'user').gte('created_at', since),
+    supabase.from('messages').select('id, conversations!inner(is_test)', { count: 'exact', head: true }).eq('conversations.is_test', false).eq('role', 'assistant').gte('created_at', since),
+    supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false).eq('escalated', true).gte('updated_at', since),
     // Conversions are counted by converted_at (operator-confirmed), not
     // updated_at, so a conversion that happens this week counts this week
     // even if the conversation started months ago.
-    supabase.from('conversations').select('*', { count: 'exact', head: true }).gte('converted_at', since),
+    supabase.from('conversations').select('*', { count: 'exact', head: true }).eq('is_test', false).gte('converted_at', since),
     supabase
       .from('messages')
-      .select('conversation_id')
+      .select('conversation_id, conversations!inner(is_test)')
+      .eq('conversations.is_test', false)
       .eq('role', 'user')
       .gte('created_at', since),
   ]);
