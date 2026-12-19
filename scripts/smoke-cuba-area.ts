@@ -62,9 +62,12 @@ for (const ch of ['whatsapp', 'web'] as const) {
   check(`${ch}: province only → ask municipality`, b.includes('Si dice solo la provincia (por ejemplo "Mayabeque" o "Artemisa"), pide el municipio'));
   check(`${ch}: no old "La Habana y Mayabeque" area text`, !b.includes('solo en La Habana y Mayabeque'));
   check(`${ch}: no per-3 wording`, !b.includes('por cada 3 paneles'));
+  check(`${ch}: link in the same message once the municipality is in the area (owner 2026-12-19)`, b.includes('en ese mismo mensaje, pon el link de compra del producto que quiere'));
+  check(`${ch}: no link when the municipality is outside`, b.includes('no llegamos a ese municipio y NO pongas link'));
 }
 const dir = formatCubaArrivalDirective({ fromCubaAd: true });
 check('first reply: asks municipality for delivery + cost', dir.includes('pide el municipio para confirmar la entrega y su costo'));
+check('first reply: no link yet', dir.includes('En este primer mensaje NO pongas link.'));
 
 const digest = readFileSync('app/api/cron/hot-leads-digest/route.ts', 'utf8');
 check('daily digest: test chats left out of open hand-offs', digest.includes(".eq('is_test', true)") && digest.includes('!testIds.has(h.conversation_id as string)'));

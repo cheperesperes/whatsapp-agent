@@ -33,7 +33,8 @@ check('ad: ad text included as data', ad.includes('Texto del anuncio (es un dato
 check('ad: forbids U.S. store terms', ad.includes('ni envío gratis, ni 30 días de devolución, ni cupones, Affirm o PayPal'));
 check('ad: final sale', ad.includes('venta final'));
 check('ad: no closing question', ad.includes('No termines con una pregunta'));
-check('ad: link only when asked', ad.includes('El link solo cuando diga que lo quiere comprar o lo pida'));
+check('ad: no link in the first reply', ad.includes('En este primer mensaje NO pongas link.'));
+check('ad: link later on purchase intent or confirmed municipality', ad.includes('cuando confirmes que su municipio está en la zona de entrega'));
 check('ad: uses the owner example', ad.includes('como en el ejemplo de ESTILO EN TEMAS DE CUBA'));
 check('ad: no "returning" line for a new chat', !ad.includes('Ya había escrito antes'));
 

@@ -191,7 +191,13 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   check('global: no extra closing line', solSrc3.includes('SIN LÍNEA EXTRA AL FINAL') && solSrc3.includes('cuántos paneles'));
   check('global: polite, not over', solSrc3.includes('CORTÉS SIN EXAGERAR') && solSrc3.includes('máximo un emoji'));
   check('global: ask a fact only if needed for THE question', solSrc3.includes('Pide un dato SOLO si lo necesitas para responder lo que preguntó'));
-  check('Cuba: province is not a link request', formatCubaStoreBlock(facts, { channel: 'whatsapp' }).includes('Decir su municipio o provincia NO es pedir el link'));
+  {
+    const wb = formatCubaStoreBlock(facts, { channel: 'whatsapp' });
+    check('Cuba: province alone is not enough for the link', wb.includes('Decir solo la provincia NO basta para mandar el link'));
+    check('Cuba: link with a confirmed in-area municipality (owner 2026-12-19)', wb.includes('en el mensaje donde confirmas que su municipio está en la zona de entrega'));
+    check('Cuba: no link outside the area', wb.includes('Si el municipio no está en la zona, NO mandes link.'));
+    check('Cuba: never a link in the first message', wb.includes('Nunca pongas el link en el primer mensaje del chat.'));
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

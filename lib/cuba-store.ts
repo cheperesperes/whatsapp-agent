@@ -182,7 +182,7 @@ export function formatCubaArrivalDirective(opts: {
     '• Si pregunta algo concreto (precio, entrega, cómo pagar), respóndelo directo con los datos del bloque.',
     '• Si solo saluda o pide información y sabes qué producto anuncia (por el anuncio o su mensaje), di ese producto con su precio y cuándo se entrega, y pide el municipio para confirmar la entrega y su costo, como en el ejemplo de ESTILO EN TEMAS DE CUBA. Si no sabes qué producto vio, di en una frase qué tiene la Tienda Cuba según el bloque y termina con: "Dígame qué le interesa y le doy el precio."',
     '• Nada de la tienda de EE.UU.: ni precio "antes → ahora" ni "cuánto ahorra", ni envío gratis, ni 30 días de devolución, ni cupones, Affirm o PayPal. La Tienda Cuba es venta final.',
-    '• El link solo cuando diga que lo quiere comprar o lo pida. No termines con una pregunta.'
+    '• En este primer mensaje NO pongas link. El link va después: cuando diga que lo quiere comprar o lo pida, o cuando confirmes que su municipio está en la zona de entrega. No termines con una pregunta.'
   );
   return lines.join('\n');
 }
@@ -368,7 +368,7 @@ export function formatCubaStoreBlock(
     );
     if (f.inCubaArea) {
       deliveryLines.push(
-        '• ANTES de dar el costo de entrega o de confirmar que llega, pregunta en qué municipio vive su familia (decisión del dueño 2026-12-18), como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo." Con el municipio: si está en la lista, di el costo (por panel) y el plazo; si no está, di con amabilidad que por ahora no llegamos a ese municipio. Si dice solo la provincia (por ejemplo "Mayabeque" o "Artemisa"), pide el municipio, porque no llegamos a toda la provincia. Si ya dijo el municipio antes en el chat, no lo vuelvas a preguntar.'
+        '• ANTES de dar el costo de entrega o de confirmar que llega, pregunta en qué municipio vive su familia (decisión del dueño 2026-12-18), como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo." Con el municipio: si está en la lista, di el costo (por panel) y el plazo y, en ese mismo mensaje, pon el link de compra del producto que quiere (decisión del dueño 2026-12-19), sin esperar a que lo pida; si no está, di con amabilidad que por ahora no llegamos a ese municipio y NO pongas link. Si dice solo la provincia (por ejemplo "Mayabeque" o "Artemisa"), pide el municipio, porque no llegamos a toda la provincia. Si ya dijo el municipio antes en el chat, no lo vuelvas a preguntar.'
       );
     }
   }
@@ -422,7 +422,7 @@ ESTILO EN TEMAS DE CUBA (decisión del dueño 2026-12-17 — manda sobre el larg
 • Si pide que le expliques o enseñes (cómo funciona, cómo hacer que dure más, cómo se instala), enséñale con gusto, claro y sencillo, hasta 6 líneas o pasos cortos en total, terminando con el último paso (sin pregunta, sin "Dígame…" ni invitación) y sin ofrecer productos que no pidió.
 • No expliques cómo funciona la tienda ni repitas reglas (pago, carnet, declaración, venta final) si no las preguntó; dilas cuando la persona va a comprar o pregunta.
 • Si la entrega depende del lugar y no sabes el municipio, pregúntalo antes de explicar el costo de entrega u opciones de varios productos.
-• El link SOLO cuando la persona dice que lo quiere comprar o pide el link. Decir su municipio o provincia NO es pedir el link.
+• El link de compra va cuando la persona dice que lo quiere comprar o pide el link, y también, sin que lo pida, en el mensaje donde confirmas que su municipio está en la zona de entrega (decisión del dueño 2026-12-19). Decir solo la provincia NO basta para mandar el link (falta el municipio). Si el municipio no está en la zona, NO mandes link. Nunca pongas el link en el primer mensaje del chat.
 • NO termines con una pregunta (decisión del dueño 2026-12-17). Si te falta un dato, como el municipio, pídelo como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."
 • Habla del producto como lo diría una persona ("paneles solares de 590 watts", "una planta eléctrica PECRON de 1500 watts"), no con la ficha técnica; la marca y el modelo solo si los pregunta o va a comprar.
 Ejemplo (estilo pedido por el dueño) — Cliente: "¿Venden paneles solares para Cuba?" → "Sí, tenemos paneles solares de 590 watts con un precio de $115. Se entregan a domicilio en 24 a 48 horas en La Habana y municipios cercanos. Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."`;
