@@ -56,6 +56,7 @@ export async function POST(req: Request) {
   const { data: convs, error } = await supabase
     .from('conversations')
     .select('id, phone_number, customer_name, status, updated_at')
+    .eq('is_test', false)
     .gte('updated_at', sinceIso)
     .order('updated_at', { ascending: false })
     .limit(200);

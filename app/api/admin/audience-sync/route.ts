@@ -91,7 +91,7 @@ async function runSync(req: NextRequest): Promise<NextResponse> {
 
   // 1) Lead phones from the DB.
   const [convs, profiles, orders, optedOut] = await Promise.all([
-    sb.from('conversations').select('phone_number').eq('channel', 'whatsapp'),
+    sb.from('conversations').select('phone_number').eq('channel', 'whatsapp').eq('is_test', false),
     sb.from('customer_profiles').select('phone_number'),
     sb.from('orders').select('customer_phone').not('customer_phone', 'is', null),
     sb.from('conversations').select('phone_number').eq('opted_out', true),

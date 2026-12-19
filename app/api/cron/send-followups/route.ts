@@ -156,6 +156,7 @@ export async function GET(req: NextRequest) {
     // channel='web' and phone_number=NULL, and would otherwise reach
     // sendWhatsAppMessage(null) and throw every hourly run.
     .eq('channel', 'whatsapp')
+    .eq('is_test', false)
     .not('phone_number', 'is', null)
     .eq('opted_out', false)
     .eq('escalated', false)
