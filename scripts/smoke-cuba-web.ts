@@ -61,7 +61,7 @@ const block = formatCubaStoreBlock(facts);
 check('block has Cuba prices', block.includes('$483.99') && block.includes('$1,260.99') && block.includes('$115.00'));
 check('block marks pre-order', /E3600LFP — \$1,260\.99 — agotada, se vende en preorden/.test(block));
 check('block: sea 21-45 days, all provinces', block.includes('21 a 45 días') && block.includes('cualquier provincia de Cuba y la Isla de la Juventud'));
-check('block (no area setting): panel 24-48 h La Habana y Mayabeque, $10 per panel', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 por cada panel') && !block.includes('por cada 3 paneles'));
+check('block (no area setting): panel 24-48 h La Habana y Mayabeque, $10 first panel + $5 each extra', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 el primer panel y $5.00 cada panel adicional') && !block.includes('por cada 3 paneles'));
 check('block: TropiPay, no Amex, final sale', block.includes('TropiPay') && block.includes('American Express') && block.includes('VENTA FINAL'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
 check('block: no mipymes/TCP', block.includes('mipymes, TCP'));

@@ -4,13 +4,37 @@
 --     = all 15 municipalities of La Habana; Mayabeque: Batabanó, Bejucal, Melena del Sur, Quivicán, San José de las Lajas;
 --       Artemisa: Alquízar, Bauta, Caimito, Guanajay, Güira de Melena, San Antonio de los Baños.
 --  2) The delivery fee is $10 per panel (was $10 for every 3 panels); batteries/inverters stay $10 per unit.
--- Rollback: delete the setting row (the function falls back to cuba_in_cuba_provinces) and restore ceil(v_pan / 3.0).
+--  3) Owner 2026-12-19: the rest of Mayabeque and Artemisa (11 municipalities) also get home delivery, in 3 to 5 days,
+--     at $20 per delivery. Fee for panels: the first panel pays the full fee, each additional panel pays
+--     cuba_in_cuba_extra_panel_fee ($5 near) / cuba_in_cuba_far_extra_panel_fee ($10 far). Other products: full fee per unit.
+--     Near: 1/2/3/4/5 panels = $10/15/20/25/30. Far: $20/30/40/50/60. The panel price ($115) is not changed.
+-- Rollback: delete the setting rows (the function falls back to cuba_in_cuba_provinces and to fee/2 per extra panel).
 
 insert into site_settings (setting_key, setting_value, setting_type, category, display_name, description, is_active)
 select 'cuba_in_cuba_municipalities', 'La Habana|Arroyo Naranjo,La Habana|Boyeros,La Habana|Centro Habana,La Habana|Cerro,La Habana|Cotorro,La Habana|Diez de Octubre,La Habana|Guanabacoa,La Habana|La Habana del Este,La Habana|La Habana Vieja,La Habana|La Lisa,La Habana|Marianao,La Habana|Playa,La Habana|Plaza de la Revolución,La Habana|Regla,La Habana|San Miguel del Padrón,Mayabeque|Batabanó,Mayabeque|Bejucal,Mayabeque|Melena del Sur,Mayabeque|Quivicán,Mayabeque|San José de las Lajas,Artemisa|Alquízar,Artemisa|Bauta,Artemisa|Caimito,Artemisa|Guanajay,Artemisa|Güira de Melena,Artemisa|San Antonio de los Baños', 'text', 'cuba',
         'Tienda Cuba: municipios con entrega en 24-48 h',
         'Provincia|Municipio separados por coma. Radio de 30 km desde La Salud (Quivicán) + Centro Habana, Guanabacoa y La Habana del Este. Decisión del dueño 2026-12-18.', true
 where not exists (select 1 from site_settings where setting_key = 'cuba_in_cuba_municipalities');
+
+insert into site_settings (setting_key, setting_value, setting_type, category, display_name, description, is_active)
+select 'cuba_in_cuba_extra_panel_fee', '5', 'text', 'cuba', 'Tienda Cuba: entrega, cada panel adicional (zona cercana)', 'USD por cada panel después del primero en la misma entrega (zona de 24-48 h). El primer panel paga cuba_in_cuba_delivery_fee. Decisión del dueño 2026-12-19.', true
+where not exists (select 1 from site_settings where setting_key = 'cuba_in_cuba_extra_panel_fee');
+
+insert into site_settings (setting_key, setting_value, setting_type, category, display_name, description, is_active)
+select 'cuba_in_cuba_far_municipalities', 'Mayabeque|Güines,Mayabeque|Jaruco,Mayabeque|Madruga,Mayabeque|Nueva Paz,Mayabeque|San Nicolás,Mayabeque|Santa Cruz del Norte,Artemisa|Artemisa,Artemisa|Bahía Honda,Artemisa|Candelaria,Artemisa|Mariel,Artemisa|San Cristóbal', 'text', 'cuba', 'Tienda Cuba: municipios lejanos (entrega en 3 a 5 días)', 'Provincia|Municipio separados por coma. Resto de Mayabeque y Artemisa. Decisión del dueño 2026-12-19.', true
+where not exists (select 1 from site_settings where setting_key = 'cuba_in_cuba_far_municipalities');
+
+insert into site_settings (setting_key, setting_value, setting_type, category, display_name, description, is_active)
+select 'cuba_in_cuba_far_delivery_fee', '20', 'text', 'cuba', 'Tienda Cuba: entrega en municipios lejanos (primer panel o por unidad)', 'USD. Primer panel y cada producto que no es panel. Decisión del dueño 2026-12-19.', true
+where not exists (select 1 from site_settings where setting_key = 'cuba_in_cuba_far_delivery_fee');
+
+insert into site_settings (setting_key, setting_value, setting_type, category, display_name, description, is_active)
+select 'cuba_in_cuba_far_extra_panel_fee', '10', 'text', 'cuba', 'Tienda Cuba: entrega lejana, cada panel adicional', 'USD por cada panel después del primero en la misma entrega (municipios lejanos). Decisión del dueño 2026-12-19.', true
+where not exists (select 1 from site_settings where setting_key = 'cuba_in_cuba_far_extra_panel_fee');
+
+insert into site_settings (setting_key, setting_value, setting_type, category, display_name, description, is_active)
+select 'cuba_in_cuba_far_delivery_time', '3 a 5 días', 'text', 'cuba', 'Tienda Cuba: plazo de entrega en municipios lejanos', 'Texto que Sol usa para el plazo. Decisión del dueño 2026-12-19.', true
+where not exists (select 1 from site_settings where setting_key = 'cuba_in_cuba_far_delivery_time');
 
 CREATE OR REPLACE FUNCTION public.create_cuba_order(p jsonb)
  RETURNS jsonb
@@ -21,7 +45,7 @@ AS $function$
 declare
   v_enabled boolean; v_cert_ver text; v_basis text;
   v_items jsonb := '[]'::jsonb; v_item jsonb; v_prod products%rowtype; v_qty int; v_price numeric;
-  v_subtotal numeric := 0; v_weight numeric := 0; v_n int := 0; v_in int := 0; v_pan int := 0; v_oth int := 0; v_fee numeric := 0; v_area text;
+  v_subtotal numeric := 0; v_weight numeric := 0; v_n int := 0; v_in int := 0; v_pan int := 0; v_oth int := 0; v_fee numeric := 0; v_area text; v_far text; v_is_far boolean := false; v_extra numeric;
   v_zone cuba_zones%rowtype; v_s jsonb; v_r jsonb; v_type text; v_row orders%rowtype;
   v_email text; v_name text; v_phone text; v_carnet text; v_chk cuba_id_checks%rowtype; v_idnum text; v_scr text;
 begin
@@ -79,14 +103,29 @@ begin
   if v_in > 0 then
     v_area := (select nullif(trim(setting_value), '') from site_settings where setting_key = 'cuba_in_cuba_municipalities' and is_active limit 1);
     if v_area is not null then
-      if not ((v_zone.province || '|' || v_zone.municipality) = any (string_to_array(v_area, ','))) then raise exception 'IN_CUBA_AREA_ONLY'; end if;
+      if not ((v_zone.province || '|' || v_zone.municipality) = any (string_to_array(v_area, ','))) then
+        -- owner, 19 Dec 2026: farther municipalities (3-5 days, higher fee) in cuba_in_cuba_far_municipalities
+        v_far := (select nullif(trim(setting_value), '') from site_settings where setting_key = 'cuba_in_cuba_far_municipalities' and is_active limit 1);
+        if v_far is not null and (v_zone.province || '|' || v_zone.municipality) = any (string_to_array(v_far, ',')) then v_is_far := true;
+        else raise exception 'IN_CUBA_AREA_ONLY'; end if;
+      end if;
     elsif not (v_zone.province = any (string_to_array(coalesce((select nullif(trim(setting_value), '') from site_settings where setting_key = 'cuba_in_cuba_provinces' and is_active limit 1), 'La Habana,Mayabeque'), ','))) then
       raise exception 'IN_CUBA_AREA_ONLY';
     end if;
   end if;
   if v_in > 0 then
-    select nullif(trim(setting_value), '')::numeric into v_fee from site_settings where setting_key = 'cuba_in_cuba_delivery_fee' and is_active limit 1;
-    v_fee := coalesce(v_fee, 10) * (v_pan + v_oth);  -- owner, 18 Dec 2026: the fee is charged per unit (each panel, battery or inverter)
+    -- owner, 19 Dec 2026: first panel pays the full fee, each additional panel pays the extra-panel fee; other products pay the full fee per unit.
+    if v_is_far then
+      select nullif(trim(setting_value), '')::numeric into v_fee from site_settings where setting_key = 'cuba_in_cuba_far_delivery_fee' and is_active limit 1;
+      v_fee := coalesce(v_fee, 20);
+      select nullif(trim(setting_value), '')::numeric into v_extra from site_settings where setting_key = 'cuba_in_cuba_far_extra_panel_fee' and is_active limit 1;
+    else
+      select nullif(trim(setting_value), '')::numeric into v_fee from site_settings where setting_key = 'cuba_in_cuba_delivery_fee' and is_active limit 1;
+      v_fee := coalesce(v_fee, 10);
+      select nullif(trim(setting_value), '')::numeric into v_extra from site_settings where setting_key = 'cuba_in_cuba_extra_panel_fee' and is_active limit 1;
+    end if;
+    v_extra := coalesce(v_extra, v_fee / 2);
+    v_fee := (case when v_pan > 0 then v_fee + v_extra * (v_pan - 1) else 0 end) + v_fee * v_oth;
   else v_fee := coalesce(v_zone.delivery_fee, 0); end if;
 
   insert into orders (user_id, customer_email, customer_name, customer_phone, customer_identity_card_number,
@@ -111,7 +150,7 @@ begin
     false, 'pending',
     true, (current_date + interval '10 years')::date, 'Cuba export order: 15 CFR 762.6 / 31 CFR 501.601',
     nullif(trim(coalesce(v_r->>'notes','')),''),
-    jsonb_build_object('source', 'web-cuba-min-v1', 'lang', coalesce(p->>'lang','es'), 'zone_id', v_zone.id, 'days_min', case when v_in > 0 then null else v_zone.days_min end, 'days_max', case when v_in > 0 then null else v_zone.days_max end, 'delivery_hours_min', case when v_in > 0 then 24 end, 'delivery_hours_max', case when v_in > 0 then 48 end, 'recipient_type', v_type, 'in_cuba', v_in > 0))
+    jsonb_build_object('source', 'web-cuba-min-v1', 'lang', coalesce(p->>'lang','es'), 'zone_id', v_zone.id, 'days_min', case when v_in > 0 then null else v_zone.days_min end, 'days_max', case when v_in > 0 then null else v_zone.days_max end, 'delivery_hours_min', case when v_in > 0 then (case when v_is_far then 72 else 24 end) end, 'delivery_hours_max', case when v_in > 0 then (case when v_is_far then 120 else 48 end) end, 'recipient_type', v_type, 'in_cuba', v_in > 0))
   returning * into v_row;
 
   insert into cuba_order_private (order_id, sender_id_type, sender_id_number, sender_id_issuer, sender_id_expiry, sender_birth_date, sender_id_photo_path, id_auto_read)
@@ -120,5 +159,5 @@ begin
   v_scr := cuba_screen_order(v_row.id);
 
   return jsonb_build_object('id', v_row.id, 'order_number', v_row.order_number, 'subtotal', v_row.subtotal, 'shipping_cost', v_row.shipping_cost, 'total', v_row.total,
-    'days_min', case when v_in > 0 then null else v_zone.days_min end, 'days_max', case when v_in > 0 then null else v_zone.days_max end, 'delivery_hours_min', case when v_in > 0 then 24 end, 'delivery_hours_max', case when v_in > 0 then 48 end, 'payment_method', v_row.payment_method, 'screening', v_scr);
+    'days_min', case when v_in > 0 then null else v_zone.days_min end, 'days_max', case when v_in > 0 then null else v_zone.days_max end, 'delivery_hours_min', case when v_in > 0 then (case when v_is_far then 72 else 24 end) end, 'delivery_hours_max', case when v_in > 0 then (case when v_is_far then 120 else 48 end) end, 'payment_method', v_row.payment_method, 'screening', v_scr);
 end; $function$;

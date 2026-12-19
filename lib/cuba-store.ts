@@ -213,6 +213,15 @@ export interface CubaStoreFacts {
   /** Municipalities with 24–48 h delivery, by province (site_settings
    * cuba_in_cuba_municipalities, owner 2026-12-18). Null → province rule. */
   inCubaArea: Array<{ province: string; municipalities: string[] }> | null;
+  /** Farther municipalities with home delivery at a higher fee and a longer
+   * time (site_settings cuba_in_cuba_far_*, owner 2026-12-19). Null → none. */
+  inCubaFarArea?: Array<{ province: string; municipalities: string[] }> | null;
+  inCubaFarFee?: number | null;
+  inCubaFarTime?: string | null;
+  /** Fee for each panel after the first in the same delivery (owner 2026-12-19:
+   * $5 near, $10 far). Null → half of the first-panel fee. */
+  inCubaExtraPanelFee?: number | null;
+  inCubaFarExtraPanelFee?: number | null;
   zelleEnabled: boolean;
 }
 
@@ -260,7 +269,7 @@ export async function loadCubaStoreFacts(): Promise<CubaStoreFacts | null> {
       supabase
         .from('site_settings')
         .select('setting_key, setting_value')
-        .in('setting_key', ['cuba_checkout_enabled', 'cuba_in_cuba_delivery_fee', 'cuba_zelle_enabled', 'cuba_in_cuba_municipalities'])
+        .in('setting_key', ['cuba_checkout_enabled', 'cuba_in_cuba_delivery_fee', 'cuba_zelle_enabled', 'cuba_in_cuba_municipalities', 'cuba_in_cuba_far_municipalities', 'cuba_in_cuba_far_delivery_fee', 'cuba_in_cuba_far_delivery_time', 'cuba_in_cuba_extra_panel_fee', 'cuba_in_cuba_far_extra_panel_fee'])
         .eq('is_active', true),
     ]);
     if (prodRes.error || zoneRes.error || setRes.error) {
@@ -303,6 +312,11 @@ export async function loadCubaStoreFacts(): Promise<CubaStoreFacts | null> {
       municipalities: zones.length,
       inCubaFee: Number.isFinite(fee) && fee > 0 ? fee : null,
       inCubaArea: parseInCubaArea(settings.get('cuba_in_cuba_municipalities')),
+      inCubaFarArea: parseInCubaArea(settings.get('cuba_in_cuba_far_municipalities')),
+      inCubaFarFee: (() => { const v = Number(settings.get('cuba_in_cuba_far_delivery_fee')); return Number.isFinite(v) && v > 0 ? v : null; })(),
+      inCubaFarTime: (settings.get('cuba_in_cuba_far_delivery_time') ?? '').trim() || null,
+      inCubaExtraPanelFee: (() => { const v = Number(settings.get('cuba_in_cuba_extra_panel_fee')); return Number.isFinite(v) && v > 0 ? v : null; })(),
+      inCubaFarExtraPanelFee: (() => { const v = Number(settings.get('cuba_in_cuba_far_extra_panel_fee')); return Number.isFinite(v) && v > 0 ? v : null; })(),
       zelleEnabled: settings.get('cuba_zelle_enabled') === 'true',
     };
   } catch (err) {
@@ -317,6 +331,18 @@ function money(n: number): string {
 
 /** The prompt block (Spanish, like the base prompt; the language lock still
  * sets the reply language). Only lib/anthropic.ts injects it, only on 'web'. */
+/** Owner 2026-12-19: first panel pays the full fee, each additional panel in
+ * the same delivery pays the extra-panel fee; other products the full fee per
+ * unit. Same rule as create_cuba_order and the website checkout. */
+export function cubaDeliveryFee(panels: number, others: number, fee: number, extra: number): number {
+  return (panels > 0 ? fee + extra * (panels - 1) : 0) + fee * others;
+}
+
+function deliveryFeeText(fee: number, extra: number): string {
+  const ex = [1, 2, 3, 4, 5].map((n) => `${n} ${n === 1 ? 'panel' : 'paneles'} ${money(cubaDeliveryFee(n, 0, fee, extra))}`).join(', ');
+  return `la entrega a domicilio cuesta ${money(fee)} el primer panel y ${money(extra)} cada panel adicional en la misma entrega (otros productos: ${money(fee)} por unidad). Costo de entrega según cantidad de paneles: ${ex}. Usa estas cifras, no las calcules de otra forma`;
+}
+
 export function formatCubaStoreBlock(
   f: CubaStoreFacts,
   opts: { onCubaPage?: boolean; channel?: 'web' | 'whatsapp'; fromCubaAd?: boolean } = {},
@@ -349,9 +375,13 @@ export function formatCubaStoreBlock(
     );
   }
   if (near.length) {
+    const far =
+      f.inCubaArea && f.inCubaFarArea && f.inCubaFarFee && f.inCubaFarTime
+        ? { area: f.inCubaFarArea, fee: f.inCubaFarFee, time: f.inCubaFarTime }
+        : null;
     // Owner 2026-12-18: $10 per panel (was $10 for every 3 panels); battery/inverter $10 per unit.
     const feeTxt = f.inCubaFee
-      ? `la entrega a domicilio cuesta ${money(f.inCubaFee)} por cada panel (otros productos: ${money(f.inCubaFee)} por unidad)`
+      ? deliveryFeeText(f.inCubaFee, f.inCubaExtraPanelFee ?? f.inCubaFee / 2)
       : 'el costo de entrega se ve en el checkout';
     const areaTxt = f.inCubaArea
       ? 'solo en estos municipios — ' +
@@ -361,14 +391,27 @@ export function formatCubaStoreBlock(
             return all ? `${g.province}: todos sus municipios` : `${g.province}: ${g.municipalities.join(', ')}`;
           })
           .join('; ') +
-        '. A cualquier otro municipio NO se entrega (tampoco al resto de Mayabeque o Artemisa): dilo así de claro'
+        (far
+          ? ''
+          : '. A cualquier otro municipio NO se entrega (tampoco al resto de Mayabeque o Artemisa): dilo así de claro')
       : `solo en ${IN_CUBA_PROVINCES.join(' y ')} (todos sus municipios). A otras provincias NO se entrega: dilo así de claro`;
     deliveryLines.push(
       `• ${near.map((i) => i.name).join(', ')}: se entrega en ${IN_CUBA_DELIVERY_TIME}, ${areaTxt}; ${feeTxt}.`
     );
+    if (far) {
+      // Owner 2026-12-19: the rest of Mayabeque and Artemisa, $20 per panel (other products $20 per unit), 3 to 5 days.
+      deliveryLines.push(
+        `• Municipios más lejanos — ${far.area.map((g) => `${g.province}: ${g.municipalities.join(', ')}`).join('; ')}: ` +
+          `se entrega a domicilio en ${far.time}; ${deliveryFeeText(far.fee, f.inCubaFarExtraPanelFee ?? far.fee / 2)}. ` +
+          'A cualquier otro municipio NO se entrega: dilo así de claro.'
+      );
+    }
     if (f.inCubaArea) {
       deliveryLines.push(
-        '• ANTES de dar el costo de entrega o de confirmar que llega, pregunta en qué municipio vive su familia (decisión del dueño 2026-12-18), como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo." Con el municipio: si está en la lista, di el costo (por panel) y el plazo y, en ese mismo mensaje, pon el link de compra del producto que quiere (decisión del dueño 2026-12-19), sin esperar a que lo pida; si no está, di con amabilidad que por ahora no llegamos a ese municipio y NO pongas link. Si dice solo la provincia (por ejemplo "Mayabeque" o "Artemisa"), pide el municipio, porque no llegamos a toda la provincia. Si ya dijo el municipio antes en el chat, no lo vuelvas a preguntar.'
+        '• ANTES de dar el costo de entrega o de confirmar que llega, pregunta en qué municipio vive su familia (decisión del dueño 2026-12-18), como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo." Con el municipio: si está en la lista, di el costo de entrega (para la cantidad de paneles que quiere) y el plazo y, en ese mismo mensaje, pon el link de compra del producto que quiere (decisión del dueño 2026-12-19), sin esperar a que lo pida; si no está, di con amabilidad que por ahora no llegamos a ese municipio y NO pongas link. Si dice solo la provincia (por ejemplo "Mayabeque" o "Artemisa"), pide el municipio, porque no llegamos a toda la provincia. Si ya dijo el municipio antes en el chat, no lo vuelvas a preguntar.' +
+          (far
+            ? ` Hay dos listas: la de ${IN_CUBA_DELIVERY_TIME} (desde ${money(f.inCubaFee ?? 10)}) y la de municipios más lejanos (desde ${money(far.fee)}, ${far.time}). Di el costo y el plazo de la lista donde está su municipio, para la cantidad de paneles que quiere; en Mayabeque y Artemisa el costo y el plazo cambian según el municipio, por eso siempre pide el municipio.`
+            : '')
       );
     }
   }
