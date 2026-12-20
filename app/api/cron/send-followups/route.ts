@@ -9,6 +9,7 @@ import { sendWhatsAppMessage } from '@/lib/whatsapp';
 import {
   buildFollowupDraft,
   quoteMarket,
+  personWroteAfterLastInbound,
   hasPriorFollowup,
   isInCurrentWindow,
   extractProductModel,
@@ -99,6 +100,7 @@ function envNumber(name: string, fallback: number): number {
 type SkipReason =
   | 'no_messages'
   | 'already_ordered'
+  | 'person_already_followed_up'
   | 'last_not_assistant'
   | 'no_product_link'
   | 'no_user_messages'
@@ -300,6 +302,12 @@ export async function GET(req: NextRequest) {
       continue;
     }
     const nudges = ledgerRows ?? [];
+    // Owner 2026-12-20: a person already wrote after the customer's last
+    // message (dashboard / operator WhatsApp) → no automated follow-up on top.
+    if (personWroteAfterLastInbound(msgs, lastUser.created_at, nudges.map((n) => n.created_at))) {
+      skipped.push({ conversation_id: c.id, reason: 'person_already_followed_up' });
+      continue;
+    }
     if (nudges.length >= MAX_AUTO_NUDGES) {
       skipped.push({ conversation_id: c.id, reason: 'max_nudges' });
       continue;
