@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase';
+import { buildAdRows } from '@/lib/funnel-by-ad';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -104,18 +105,21 @@ export async function GET() {
     supabase.from('messages').select('conversation_id, role, content').in('conversation_id', convIds),
     supabase
       .from('orders')
-      .select('customer_phone, payment_status, paid_at, created_at')
-      .gte('created_at', since)
-      .not('customer_phone', 'is', null),
+      .select('customer_phone, sender_phone, payment_status, paid_at, created_at, is_test')
+      .gte('created_at', since),
   ]);
 
   const msgs = (msgRes.data ?? []) as Array<{ conversation_id: string; role: string; content: string | null }>;
-  const orders = (orderRes.data ?? []) as Array<{
-    customer_phone: string;
+  const allOrders = (orderRes.data ?? []) as Array<{
+    customer_phone: string | null;
+    sender_phone: string | null;
     payment_status: string | null;
     paid_at: string | null;
     created_at: string;
+    is_test: boolean | null;
   }>;
+  // The windows above keep their original rule (orders with a contact phone).
+  const orders = allOrders.filter((o) => o.customer_phone != null);
 
   // Per-conversation rollup from messages.
   const stat = new Map<string, { userMsgs: number; link: boolean; paylink: boolean }>();
@@ -163,5 +167,7 @@ export async function GET() {
     generated_at: new Date(now).toISOString(),
     windows: { last_7d: withRates(win7), last_30d: withRates(win30) },
     by_source_30d: Object.fromEntries(Object.entries(bySource).map(([k, v]) => [k, withRates(v)])),
+    // One row per ad headline (owner 2026-12-20: compare ads past the click).
+    by_ad_30d: buildAdRows(convs, msgs, allOrders),
   });
 }
