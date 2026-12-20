@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol: no automated follow-up on top of a person's message** (2026-12-20: the owner approved replies to four customers from the dashboard; the automated follow-ups would have written to them again the same day). (PR pending owner OK)
+- [ ] **Sol only offers panels that are on sale** (owner 2026-12-20: "yes"). Sol offered PECRON 100/200/300 W panels the store had switched off. Retired products (hidden + out of stock or discontinued) no longer reach Sol, and the prompt lists no panel or kit models. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-20 — **Sol: no automated follow-up on top of a person's message** (2026-12-20: the owner approved replies to four customers from the dashboard; the automated follow-ups would have written to them again the same day). (#408)
 - 2026-12-20 — **Sol: one short question in the first reply, link with the buy intent, panel compatibility in plain words** (owner 2026-12-20: "yes" to both rule changes; "what about a question about if a panel is compatible with a power station, EcoFlow for example… we have to assume low knowledge on the client's part"). (#407)
 - 2026-12-20 — **Sol: Tienda Cuba quotes get follow-ups too** (owner 2026-12-20: "help me to make this better", after the rule review). The same-day and day-after follow-ups skipped every Cuba chat (a "cuba" mention = skip; only U.S. product links counted as a quote). Now a Tienda Cuba quote counts, with Cuba wording, and nobody who may have just ordered is nudged. (#406)
 - 2026-12-20 — **Sol: payment check about an hour after the customer says yes, with the right store's link (USA vs Cuba)** (owner 2026-12-20: "follow the Ok"; "make sure we have built in the correct payment link with the USA vs Cuba"). The old nudge only knew PayPal links and had been dead since 2026-06-28. (#404; #405 tightens it: the yes must answer the link)

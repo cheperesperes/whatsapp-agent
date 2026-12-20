@@ -632,6 +632,14 @@ export async function upsertLeadScore(
  * back-in-stock notification. Pay-links stay safe: lib/paylink.ts rejects any
  * SKU with in_stock=false.
  */
+/** Hidden in the store AND out of stock / discontinued = retired. Pure. */
+export function isRetiredProduct(
+  meta: { active?: boolean | null; availability?: string | null } | null | undefined
+): boolean {
+  if (!meta || meta.active !== false) return false;
+  return meta.availability === 'out_of_stock' || meta.availability === 'discontinued';
+}
+
 export async function loadAgentCatalog(): Promise<AgentProduct[]> {
   const supabase = createServiceClient();
 
@@ -652,7 +660,7 @@ export async function loadAgentCatalog(): Promise<AgentProduct[]> {
     try {
       const { data: slugRows } = await supabase
         .from('products')
-        .select('sku, slug, availability_status, expected_availability_date')
+        .select('sku, slug, availability_status, expected_availability_date, is_active')
         .in('sku', products.map((p) => p.sku));
       const metaBySku = new Map(
         (slugRows ?? []).map((r) => [
@@ -661,6 +669,7 @@ export async function loadAgentCatalog(): Promise<AgentProduct[]> {
             slug: (r.slug as string | null) ?? null,
             availability: (r.availability_status as string | null) ?? null,
             expectedDate: (r.expected_availability_date as string | null) ?? null,
+            active: (r.is_active as boolean | null) ?? null,
           },
         ])
       );
@@ -671,6 +680,11 @@ export async function loadAgentCatalog(): Promise<AgentProduct[]> {
         (p as AgentProduct & { expected_availability_date?: string | null }).expected_availability_date =
           meta?.expectedDate ?? null;
       }
+      // Owner 2026-12-20: Sol offered PECRON 100/200/300 W panels that the
+      // store had switched off. A product the store hid (is_active=false) and
+      // that is out of stock or discontinued is not for sale: Sol must not see
+      // it at all. Hidden products that are "coming soon" stay, as before.
+      return products.filter((p) => !isRetiredProduct(metaBySku.get(p.sku)));
     } catch (err) {
       console.warn('[loadAgentCatalog] slug attach failed:', err instanceof Error ? err.message : err);
     }
