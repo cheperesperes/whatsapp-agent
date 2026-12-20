@@ -18,8 +18,18 @@ const LINE: Record<'es' | 'en', string> = {
   en: "I'm Sol, Oiikon's virtual assistant.",
 };
 
-// A greeting at the very start ("¡Hola!", "Hola,", "Hi!", "Buenas tardes,").
-const GREETING_RE = /^(\s*(?:¡\s*)?(?:hola|hi|hello|hey|buenas(?:\s+(?:tardes|noches))?|buenos\s+d[ií]as)\b[^\n.!?]{0,20}[!.,]?)\s*/i;
+// A greeting at the very start. Two shapes only, so the introduction can never
+// land inside a word (2026-12-20: "Hola 😊 Para la Tienda C Soy Sol… uba"):
+//  1. a greeting that ENDS with "!" or "." within a few words
+//     ("¡Hola!", "¡Hola, María!", "Hola, buenas tardes.");
+//  2. otherwise just the greeting word, its emoji and an optional comma
+//     ("Hola 😊", "Hola,").
+const GREETING_WORD = '(?:hola|hi|hello|hey|buenas(?:\\s+(?:tardes|noches))?|buenos\\s+d[ií]as)';
+const EMOJI = '(?:\\s*(?:\\p{Extended_Pictographic}|\\uFE0F|\\u200D))*';
+const GREETING_RE = new RegExp(
+  `^(\\s*(?:¡\\s*)?${GREETING_WORD}(?![\\p{L}\\p{N}])(?:[^\\n.!?]{0,20}[!.]|${EMOJI},?))\\s*`,
+  'iu'
+);
 
 export function hasAiDisclosure(text: string): boolean {
   return DISCLOSED_RE.test(text ?? '');
@@ -41,8 +51,13 @@ export function ensureFirstReplyDisclosure(
   const g = text.match(GREETING_RE);
   if (g) {
     // "¡Hola! La F1000…" → "¡Hola! Soy Sol, la asistente virtual de Oiikon. La F1000…"
-    const greeting = g[1].trim();
-    const rest = text.slice(g[0].length);
+    let greeting = g[1].trim();
+    let rest = text.slice(g[0].length);
+    if (/,$/.test(greeting) || /[\p{L}\p{N}]$/u.test(greeting)) {
+      // "Hola, aquí puede…" → "Hola. Soy Sol… Aquí puede…"
+      greeting = greeting.replace(/,$/, '') + '.';
+      rest = rest.replace(/^\p{Ll}/u, (ch) => ch.toUpperCase());
+    }
     return { text: `${greeting} ${line}${rest ? (/^[-*•\d]/.test(rest) ? '\n\n' : ' ') + rest : ''}`, added: true };
   }
   return { text: `${line}${/^[-*•\d]/.test(text.trim()) ? '\n\n' : ' '}${text}`, added: true };
