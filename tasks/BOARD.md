@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol follow-ups: no repeats, no old chats, no wrong language** (owner 2026-12-19: one customer got the same nudge 4 times in a day; a French-speaking customer got a June message in Spanish). Fix: database reads are never cached; a nudge only counts and only fires for the current chat window; French/Creole customers skip the 18–23 h nudge. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 

@@ -14,6 +14,7 @@ import { detectLanguage } from '@/lib/language';
 import { isInQuietHours, timezoneFromPhone } from '@/lib/timezone';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 

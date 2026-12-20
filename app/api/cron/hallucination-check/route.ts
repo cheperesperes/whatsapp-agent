@@ -12,6 +12,7 @@ import {
 import { loadCubaPricesBySku } from '@/lib/cuba-store';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 
 // ─────────────────────────────────────────────────────────────────────────────

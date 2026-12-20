@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase';
 import { fetchPageEngagement, fetchAdSpend } from '@/lib/marketing/ads-insights';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 

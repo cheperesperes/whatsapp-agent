@@ -4,6 +4,7 @@ import { createServiceClient, loadActiveOffers, loadProductCosts, selectBestOffe
 import { sendEmail, buildWebLeadFollowupEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 

@@ -9,13 +9,16 @@ import { sendWhatsAppMessage } from '@/lib/whatsapp';
 import {
   buildFollowupDraft,
   hasPriorFollowup,
+  isInCurrentWindow,
   extractProductModel,
   MAX_AUTO_NUDGES,
   MIN_NUDGE_GAP_HOURS,
 } from '@/lib/followup';
 import { isInQuietHours, timezoneFromPhone } from '@/lib/timezone';
+import { detectLanguage } from '@/lib/language';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -102,6 +105,9 @@ type SkipReason =
   | 'too_early'
   | 'window_closed'
   | 'quiet_hours'
+  | 'quote_from_older_chat'
+  | 'ledger_read_failed'
+  | 'unsupported_language'
   | 'send_failed';
 
 interface CandidateRow {
@@ -246,17 +252,32 @@ export async function GET(req: NextRequest) {
       continue;
     }
 
+    // Owner 2026-12-19: the quote must belong to THIS conversation window
+    // (sent after the customer's last message). A customer who got a quote in
+    // June and wrote about something else today must not be nudged about June.
+    if (!isInCurrentWindow(quoteMsg.created_at, lastUser.created_at)) {
+      skipped.push({ conversation_id: c.id, reason: 'quote_from_older_chat' });
+      continue;
+    }
+
     // ── Nudge-ladder guards (sol_followups ledger) ──────────────────────
     // Max MAX_AUTO_NUDGES automated touches per conversation, ≥
     // MIN_NUDGE_GAP_HOURS apart. Pre-ledger nudges (legacy text markers,
     // no row) can't be timed → conservative skip, preserving the old
     // one-nudge behavior for them.
-    const { data: ledgerRows } = await supabase
+    // Only nudges sent in this window count (owner 2026-12-19): a nudge from
+    // months ago is not "touch 1". A failed read skips the lead (fail closed).
+    const { data: ledgerRows, error: ledgerReadErr } = await supabase
       .from('sol_followups')
       .select('created_at')
       .eq('conversation_id', c.id)
+      .gte('created_at', lastUser.created_at)
       .order('created_at', { ascending: false })
       .limit(MAX_AUTO_NUDGES);
+    if (ledgerReadErr) {
+      skipped.push({ conversation_id: c.id, reason: 'ledger_read_failed', detail: ledgerReadErr.message });
+      continue;
+    }
     const nudges = ledgerRows ?? [];
     if (nudges.length >= MAX_AUTO_NUDGES) {
       skipped.push({ conversation_id: c.id, reason: 'max_nudges' });
@@ -272,7 +293,7 @@ export async function GET(req: NextRequest) {
       // No ledger rows: a legacy text-marker nudge means a pre-ledger touch
       // we can't time — keep the old single-nudge rule for those.
       const assistantMsgs = msgs
-        .filter((m) => m.role === 'assistant')
+        .filter((m) => m.role === 'assistant' && isInCurrentWindow(m.created_at, lastUser.created_at))
         .map((m) => ({ content: m.content }));
       if (hasPriorFollowup(assistantMsgs)) {
         skipped.push({ conversation_id: c.id, reason: 'already_followed_up' });
@@ -283,7 +304,15 @@ export async function GET(req: NextRequest) {
     // Resolve language from customer_profiles (heuristic pinning persists it
     // on every inbound). Default to 'es' — this is a Spanish-first product.
     const profile = await loadCustomerProfile(c.phone_number);
-    const language: 'es' | 'en' = profile?.language === 'en' ? 'en' : 'es';
+    // Owner 2026-12-19: this nudge only has Spanish and English copy. A
+    // customer who writes in French or Haitian Creole is skipped instead of
+    // getting a Spanish message.
+    const spoken = profile?.language || detectLanguage(lastUser.content);
+    if (spoken === 'fr' || spoken === 'ht') {
+      skipped.push({ conversation_id: c.id, reason: 'unsupported_language', detail: String(spoken) });
+      continue;
+    }
+    const language: 'es' | 'en' = spoken === 'en' ? 'en' : 'es';
 
     // Quiet-hours guard. If local time at the customer is between 21:00 and
     // 08:00 we skip — a sales nudge at dinner or pre-dawn converts worse

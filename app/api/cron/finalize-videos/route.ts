@@ -5,6 +5,7 @@ import { sendMarketingPreview } from '@/lib/marketing/notify';
 import { resolvePendingImages } from '@/lib/marketing/image-finalize';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
