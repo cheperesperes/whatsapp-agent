@@ -24,6 +24,19 @@ interface FunnelData {
   generated_at: string;
   windows: { last_7d: StageRates; last_30d: StageRates };
   by_source_30d: Record<string, StageRates>;
+  by_ad_30d?: AdRow[];
+}
+
+interface AdRow {
+  ad: string;
+  chats: number;
+  wrote_again: number;
+  got_link: number;
+  outside_area: number;
+  orders: number;
+  paid: number;
+  first_chat: string;
+  last_chat: string;
 }
 
 const STEPS: Array<{ key: keyof StageRates; pct: keyof StageRates; label: string }> = [
@@ -162,6 +175,47 @@ export default function FunnelPage() {
               })}
             </tbody>
           </table>
+
+          <h2 style={{ fontSize: 15, color: '#cbd5e1', borderBottom: '2px solid #334155', paddingBottom: 6, marginTop: 32 }}>
+            Por anuncio (30 días)
+          </h2>
+          <p style={{ color: '#94a3b8', fontSize: 13, marginTop: 6 }}>
+            Un renglón por anuncio, según el título que envía Meta. «Fuera de zona» = Sol le dijo que no entregamos donde vive su familia.
+          </p>
+          {(data.by_ad_30d ?? []).length === 0 ? (
+            <p style={{ color: '#94a3b8', fontSize: 13 }}>Ningún chat llegó desde un anuncio en esta ventana.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, marginTop: 8 }}>
+                <thead>
+                  <tr style={{ color: '#94a3b8', textAlign: 'right', fontSize: 12 }}>
+                    <th style={{ textAlign: 'left', padding: '6px 8px' }}>Anuncio</th>
+                    <th style={{ padding: '6px 8px' }}>Chats</th>
+                    <th style={{ padding: '6px 8px' }}>Escribió de nuevo</th>
+                    <th style={{ padding: '6px 8px' }}>Recibió link</th>
+                    <th style={{ padding: '6px 8px' }}>Fuera de zona</th>
+                    <th style={{ padding: '6px 8px' }}>Pedidos</th>
+                    <th style={{ padding: '6px 8px' }}>Pagó</th>
+                    <th style={{ padding: '6px 8px' }}>Último chat</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.by_ad_30d ?? []).map((r) => (
+                    <tr key={r.ad} style={{ borderBottom: '1px solid #1e293b', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                      <td style={{ textAlign: 'left', padding: '8px', color: '#cbd5e1', maxWidth: 320 }}>{r.ad}</td>
+                      <td style={{ padding: '8px', fontWeight: 600 }}>{r.chats}</td>
+                      <td style={{ padding: '8px', color: '#94a3b8' }}>{r.wrote_again}</td>
+                      <td style={{ padding: '8px', color: '#94a3b8' }}>{r.got_link}</td>
+                      <td style={{ padding: '8px', color: r.outside_area > 0 ? '#f87171' : '#94a3b8' }}>{r.outside_area}</td>
+                      <td style={{ padding: '8px', color: '#94a3b8' }}>{r.orders}</td>
+                      <td style={{ padding: '8px', fontWeight: 600 }}>{r.paid}</td>
+                      <td style={{ padding: '8px', color: '#94a3b8', whiteSpace: 'nowrap' }}>{new Date(r.last_chat).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <p style={{ color: '#64748b', fontSize: 12, marginTop: 16 }}>
             Generado {new Date(data.generated_at).toLocaleString()} · ventana {data.lookback_days}d · webhook firmado (sin prueba CLI; mide con leads reales).
