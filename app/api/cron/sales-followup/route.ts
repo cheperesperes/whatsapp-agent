@@ -7,12 +7,15 @@ import {
   buildQuoteNudgeDraft,
   hasPriorFollowup,
   PAYLINK_SENT_RE,
-  PRODUCT_QUOTE_RE,
+  quoteMarket,
   extractProductModel,
   type NudgeLanguage,
 } from '@/lib/followup';
 import { detectLanguage } from '@/lib/language';
 import { isInQuietHours, timezoneFromPhone } from '@/lib/timezone';
+
+import { isCubaAdSource } from '@/lib/cuba-store';
+import { buildOrderGuard, RECENT_ORDER_COLUMNS, type RecentOrderRow } from '@/lib/followup-orders';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -75,10 +78,6 @@ function envNumber(name: string, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function phoneKey(raw: string | null | undefined): string {
-  const d = (raw ?? '').replace(/\D/g, '');
-  return d.slice(-10);
-}
 
 interface CandidateRow {
   id: string;
@@ -86,6 +85,7 @@ interface CandidateRow {
   customer_name: string | null;
   converted_at: string | null;
   updated_at: string;
+  ad_source?: string | null;
 }
 
 interface MessageRow {
@@ -115,7 +115,7 @@ export async function GET(req: NextRequest) {
 
   const { data: convRows, error: convErr } = await supabase
     .from('conversations')
-    .select('id, phone_number, customer_name, converted_at, updated_at')
+    .select('id, phone_number, customer_name, converted_at, updated_at, ad_source')
     .eq('channel', 'whatsapp')
     .eq('is_test', false)
     .eq('opted_out', false)
@@ -139,12 +139,9 @@ export async function GET(req: NextRequest) {
   const ordersSince = new Date(now - 26 * 60 * 60 * 1000).toISOString();
   const { data: orderRows } = await supabase
     .from('orders')
-    .select('customer_phone, created_at')
-    .gte('created_at', ordersSince)
-    .not('customer_phone', 'is', null);
-  const paidPhoneKeys = new Set(
-    (orderRows ?? []).map((o) => phoneKey((o as { customer_phone: string }).customer_phone)).filter(Boolean)
-  );
+    .select(RECENT_ORDER_COLUMNS)
+    .gte('created_at', ordersSince);
+  const orderGuard = buildOrderGuard(orderRows as RecentOrderRow[] | null);
 
   const sent: Array<Record<string, unknown>> = [];
   const skipped: Array<Record<string, unknown>> = [];
@@ -153,7 +150,7 @@ export async function GET(req: NextRequest) {
   for (const c of candidates) {
     if (sent.length >= maxSend) break;
 
-    if (c.converted_at || paidPhoneKeys.has(phoneKey(c.phone_number))) {
+    if (c.converted_at || orderGuard.hasOrder(c.phone_number)) {
       skipped.push({ conversation_id: c.id, reason: 'already_ordered' });
       continue;
     }
@@ -182,7 +179,9 @@ export async function GET(req: NextRequest) {
     }
     // A QUOTE was sent (product link), and it is NOT a pay-link message —
     // pay-link abandoners are paylink-nudge's territory.
-    if (!PRODUCT_QUOTE_RE.test(last.content) || PAYLINK_SENT_RE.test(last.content)) {
+    // Owner 2026-12-20: a Tienda Cuba quote counts too (see quoteMarket).
+    const market = quoteMarket(last.content, { cubaChat: isCubaAdSource([c.ad_source]) });
+    if (!market || PAYLINK_SENT_RE.test(last.content)) {
       skipped.push({ conversation_id: c.id, reason: 'no_quote_in_last_message' });
       continue;
     }
@@ -205,8 +204,16 @@ export async function GET(req: NextRequest) {
 
     // Out-of-USA declined leads: a "cuba" mention in any user message means
     // the conversation hit the USA-only wall — a sales nudge reads tone-deaf.
-    if (msgs.some((m) => m.role === 'user' && /\bcuba\b/i.test(m.content))) {
+    // Owner 2026-12-20: only when the quote is the U.S. store's. A Tienda
+    // Cuba quote is a real sale to follow up.
+    if (market === 'usa' && msgs.some((m) => m.role === 'user' && /\bcuba\b/i.test(m.content))) {
       skipped.push({ conversation_id: c.id, reason: 'out_of_usa_lead' });
+      continue;
+    }
+    // Tienda Cuba: the buyer's phone is optional on the order, so stay quiet
+    // if a Cuba order came in after their last message and may be theirs.
+    if (market === 'cuba' && orderGuard.cubaOrderMaybeTheirs(c.phone_number, lastUser.created_at)) {
+      skipped.push({ conversation_id: c.id, reason: 'cuba_order_since_last_message' });
       continue;
     }
 
@@ -252,11 +259,12 @@ export async function GET(req: NextRequest) {
       lastAssistantContent: last.content,
       language,
       variant,
+      market,
     });
     const sku = extractProductModel(last.content);
 
     if (dryRun) {
-      sent.push({ conversation_id: c.id, phone: c.phone_number, name: c.customer_name, language, sku, preview: draft });
+      sent.push({ conversation_id: c.id, phone: c.phone_number, name: c.customer_name, language, sku, market, preview: draft });
       continue;
     }
 

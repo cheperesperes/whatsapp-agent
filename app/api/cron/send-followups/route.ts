@@ -8,6 +8,7 @@ import {
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
 import {
   buildFollowupDraft,
+  quoteMarket,
   hasPriorFollowup,
   isInCurrentWindow,
   extractProductModel,
@@ -16,6 +17,8 @@ import {
 } from '@/lib/followup';
 import { isInQuietHours, timezoneFromPhone } from '@/lib/timezone';
 import { detectLanguage } from '@/lib/language';
+import { isCubaAdSource } from '@/lib/cuba-store';
+import { buildOrderGuard, RECENT_ORDER_COLUMNS, type RecentOrderRow } from '@/lib/followup-orders';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -67,7 +70,6 @@ const WINDOW_LOWER_HOURS = 18;
 const WINDOW_UPPER_HOURS = 23;
 const PREFILTER_LOWER_HOURS = 12;
 const PREFILTER_UPPER_HOURS = 24;
-const PRODUCT_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/product\//i;
 /**
  * How many recent messages to load per candidate. 12 is plenty to detect a
  * prior followup and a quote in the tail; keeps the per-run DB load
@@ -96,6 +98,7 @@ function envNumber(name: string, fallback: number): number {
 
 type SkipReason =
   | 'no_messages'
+  | 'already_ordered'
   | 'last_not_assistant'
   | 'no_product_link'
   | 'no_user_messages'
@@ -115,6 +118,7 @@ interface CandidateRow {
   phone_number: string;
   customer_name: string | null;
   updated_at: string;
+  ad_source?: string | null;
 }
 
 interface MessageRow {
@@ -157,7 +161,7 @@ export async function GET(req: NextRequest) {
   // closest to the 24h policy wall.
   const { data: convRows, error: convErr } = await supabase
     .from('conversations')
-    .select('id, phone_number, customer_name, updated_at')
+    .select('id, phone_number, customer_name, updated_at, ad_source')
     // WhatsApp-only with a real phone — web-widget conversations have
     // channel='web' and phone_number=NULL, and would otherwise reach
     // sendWhatsAppMessage(null) and throw every hourly run.
@@ -190,6 +194,12 @@ export async function GET(req: NextRequest) {
   }> = [];
   const skipped: Array<{ conversation_id: string; reason: SkipReason; detail?: string }> = [];
   const errors: Array<{ conversation_id: string; error: string }> = [];
+
+  const { data: orderRows } = await supabase
+    .from('orders')
+    .select(RECENT_ORDER_COLUMNS)
+    .gte('created_at', new Date(now - 26 * 60 * 60 * 1000).toISOString());
+  const orderGuard = buildOrderGuard(orderRows as RecentOrderRow[] | null);
 
   for (const c of candidates) {
     if (sent.length >= maxSend) break;
@@ -225,7 +235,10 @@ export async function GET(req: NextRequest) {
     // recent assistant message. (Not just the last one: after a touch-1
     // nudge, the last assistant message is the nudge itself, but the lead
     // is still a quoted lead.)
-    const quoteMsg = msgs.find((m) => m.role === 'assistant' && PRODUCT_LINK_RE.test(m.content));
+    // Owner 2026-12-20: a Tienda Cuba quote counts too (see quoteMarket).
+    const cubaChat = isCubaAdSource([c.ad_source]);
+    const quoteMsg = msgs.find((m) => m.role === 'assistant' && quoteMarket(m.content, { cubaChat }) !== null);
+    const market = quoteMsg ? quoteMarket(quoteMsg.content, { cubaChat }) : null;
     if (!quoteMsg) {
       skipped.push({ conversation_id: c.id, reason: 'no_product_link' });
       continue;
@@ -242,6 +255,14 @@ export async function GET(req: NextRequest) {
     // The 18-23h window is measured from the CUSTOMER's last inbound — that
     // is what the WhatsApp 24h free-form policy counts. A touch-1 nudge bumps
     // updated_at but does NOT reset this window.
+    // Never nudge someone who just bought (owner 2026-12-20). U.S. store: an
+    // order with this phone. Tienda Cuba: the buyer's phone is optional on the
+    // order, so also stay quiet if a Cuba order came in after their last
+    // message and may be theirs.
+    if (orderGuard.hasOrder(c.phone_number) || (market === 'cuba' && orderGuard.cubaOrderMaybeTheirs(c.phone_number, lastUser.created_at))) {
+      skipped.push({ conversation_id: c.id, reason: 'already_ordered' });
+      continue;
+    }
     const userAgeH = (now - Date.parse(lastUser.created_at)) / (60 * 60 * 1000);
     if (userAgeH < WINDOW_LOWER_HOURS) {
       skipped.push({ conversation_id: c.id, reason: 'too_early', detail: `last inbound ${userAgeH.toFixed(1)}h` });
@@ -337,6 +358,7 @@ export async function GET(req: NextRequest) {
       customerName: c.customer_name,
       lastAssistantContent: quoteMsg.content,
       language,
+      market: market ?? 'usa',
     });
 
     if (dryRun) {

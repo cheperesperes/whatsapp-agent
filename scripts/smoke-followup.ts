@@ -7,6 +7,8 @@
  */
 import {
   buildFollowupDraft,
+  buildQuoteNudgeDraft,
+  quoteMarket,
   buildPaylinkNudgeDraft,
   findCheckoutIntent,
   ACCEPT_RE,
@@ -16,6 +18,7 @@ import {
   isInCurrentWindow,
   FOLLOWUP_MARKER_PATTERNS,
 } from '../lib/followup';
+import { buildOrderGuard } from '../lib/followup-orders';
 
 let passes = 0;
 let fails = 0;
@@ -234,6 +237,34 @@ const again = buildPaylinkNudgeDraft({ customerName: 'Pablo', lastAssistantConte
 check('nudge: link on its own last line', again.endsWith('\n\nhttps://oiikon.com/product/pecron-e3600lfp'), true);
 check('nudge: counted as a follow-up (never sent twice)', hasPriorFollowup([{ content: again }]), true);
 check('nudge without link: unchanged text', /\n/.test(buildPaylinkNudgeDraft({ customerName: null, lastAssistantContent: quote, language: 'es' })), false);
+
+// ── Tienda Cuba quotes get follow-ups too (owner 2026-12-20) ──
+const cubaPriceOnly = 'El panel solar Waaree Elite de 590 watts cuesta $115. Dígame en qué municipio vive su familia y le confirmo la entrega y su costo.';
+check('U.S. product link = usa quote', quoteMarket(quote), 'usa');
+check('Tienda Cuba link = cuba quote', quoteMarket(cubaLinkMsg), 'cuba');
+check('price in a Cuba-ad chat = cuba quote', quoteMarket(cubaPriceOnly, { cubaChat: true }), 'cuba');
+check('price with no link outside a Cuba-ad chat = not a quote', quoteMarket(cubaPriceOnly), null);
+check('greeting in a Cuba-ad chat = not a quote', quoteMarket('¡Hola! Soy Sol. Dígame qué le gustaría saber.', { cubaChat: true }), null);
+check('U.S. link in a Cuba-ad chat stays usa', quoteMarket(quote, { cubaChat: true }), 'usa');
+const cubaQuoteNudge = buildQuoteNudgeDraft({ customerName: 'Hector Garcia', lastAssistantContent: cubaPriceOnly, language: 'es', market: 'cuba' });
+check('Cuba quote nudge: no U.S. payment words', /paypal|affirm|link de pago|oiikon\.com\/product|\$/i.test(cubaQuoteNudge), false);
+check('Cuba quote nudge: says Cuba', /para Cuba/.test(cubaQuoteNudge), true);
+const cubaDayAfter = buildFollowupDraft({ customerName: null, lastAssistantContent: cubaPriceOnly, language: 'es', market: 'cuba' });
+check('Cuba day-after: counted as a follow-up', hasPriorFollowup([{ content: cubaDayAfter }]), true);
+check('Cuba day-after EN: counted as a follow-up', hasPriorFollowup([{ content: buildFollowupDraft({ customerName: null, lastAssistantContent: cubaPriceOnly, language: 'en', market: 'cuba' }) }]), true);
+check('U.S. quote nudge unchanged', /E3600LFP/.test(buildQuoteNudgeDraft({ customerName: null, lastAssistantContent: quote, language: 'es' })), true);
+// Order guard: buyer phone optional on Cuba orders.
+const guard = buildOrderGuard([
+  { customer_phone: '+5351234567', sender_phone: '', is_ship_to_cuba: true, is_test: false, created_at: '2026-12-20T12:00:00Z' },
+  { customer_phone: '+13055550101', sender_phone: null, is_ship_to_cuba: false, is_test: false, created_at: '2026-12-20T12:00:00Z' },
+  { customer_phone: '+5359999999', sender_phone: '+1 (786) 555-0199', is_ship_to_cuba: true, is_test: false, created_at: '2026-12-20T13:00:00Z' },
+]);
+check('guard: U.S. order by phone', guard.hasOrder('+1 305 555 0101'), true);
+check('guard: Cuba order by buyer phone', guard.hasOrder('+17865550199'), true);
+check('guard: no order for a stranger', guard.hasOrder('+14075550000'), false);
+check('guard: Cuba order with no buyer phone after the last message = maybe theirs', guard.cubaOrderMaybeTheirs('+14075550000', '2026-12-20T11:00:00Z'), true);
+check('guard: only another buyer\'s Cuba order since = not theirs', guard.cubaOrderMaybeTheirs('+14075550000', '2026-12-20T12:30:00Z'), false);
+check('guard: Cuba order before the last message = not counted', guard.cubaOrderMaybeTheirs('+14075550000', '2026-12-20T14:00:00Z'), false);
 
 // ── Summary ───────────────────────────────────────────────────
 
