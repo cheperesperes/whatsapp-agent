@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Funnel page readable on the light dashboard** (owner 2026-12-20: "yes"). The page still used the old dark-theme text colours, so titles and numbers were almost invisible. Colours only. (PR pending owner OK)
+- [ ] **Funnel page: count Tienda Cuba links and buyers** (owner 2026-12-20: "yes"). The 7/30-day boxes counted only U.S. product links, so they showed 1 of 11 with a link while 8 of 11 had one. They now count both stores' links, match paid orders by the buyer's phone too, and skip test orders. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-20 — **Funnel page readable on the light dashboard** (owner 2026-12-20: "yes"). Dark text and pale dividers instead of the old dark-theme colours. (#414)
 - 2026-12-20 — **Funnel page: one row per ad** (owner 2026-12-20: "i want to track what add has better impac"). /dashboard/funnel shows, for each ad headline, chats, wrote again, got a link, told outside the delivery area, orders and paid. (#413)
 - 2026-12-20 — **Sol: right watts for each station, no invented "most ordered"** (owner 2026-12-20: "yes"). Watts come only from the number before "W" in the product name; no rankings. (#412)
 - 2026-12-20 — **Sol understands "ecoflow" as the everyday word for a power station** (owner 2026-12-20: Cubans call any power station an "ecoflow"). Sol answers with the PECRON stations, says once that ours are PECRON, never implies we sell EcoFlow, and asks for the model before a panel answer. (#411)

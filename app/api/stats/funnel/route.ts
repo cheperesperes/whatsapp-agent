@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase';
-import { buildAdRows } from '@/lib/funnel-by-ad';
+import { buildAdRows, STORE_LINK_RE } from '@/lib/funnel-by-ad';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -32,7 +32,10 @@ const MAX_CONVERSATIONS = 600;
 //    (applyPayLinkMarkers + framePriceMatch). Keep in sync with those strings.
 const PAYLINK_RE =
   /paypal\.com\/checkoutnow|pago seguro — elija cómo pagar|secure checkout — pick how you pay|pague seguro \(tarjeta|secure checkout \(card/i;
-const PRODUCT_LINK_RE = /oiikon\.com\/product\//i;
+// "Reached link" = Sol sent a link to a store page: a U.S. product page OR a
+// Tienda Cuba page (owner 2026-12-20: the Cuba links were not counted, so the
+// windows showed 1 of 11 while 8 of 11 had a link).
+const PRODUCT_LINK_RE = STORE_LINK_RE;
 
 function phoneKey(raw: string | null | undefined): string {
   return (raw ?? '').replace(/\D/g, '').slice(-10);
@@ -118,8 +121,9 @@ export async function GET() {
     created_at: string;
     is_test: boolean | null;
   }>;
-  // The windows above keep their original rule (orders with a contact phone).
-  const orders = allOrders.filter((o) => o.customer_phone != null);
+  // Real orders only. A Tienda Cuba order keeps the buyer's phone in
+  // sender_phone (customer_phone is the recipient in Cuba), so both count.
+  const orders = allOrders.filter((o) => !o.is_test);
 
   // Per-conversation rollup from messages.
   const stat = new Map<string, { userMsgs: number; link: boolean; paylink: boolean }>();
@@ -138,7 +142,9 @@ export async function GET() {
   const paidPhones = new Set<string>();
   for (const o of orders) {
     const paid = o.paid_at != null || ['paid', 'completed'].includes((o.payment_status ?? '').toLowerCase());
-    if (paid) paidPhones.add(phoneKey(o.customer_phone));
+    if (paid) {
+      for (const k of [phoneKey(o.customer_phone), phoneKey(o.sender_phone)]) if (k) paidPhones.add(k);
+    }
   }
 
   const win7 = emptyStage();
