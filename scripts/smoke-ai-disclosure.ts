@@ -30,5 +30,19 @@ check('detector sees "asistente virtual"', hasAiDisclosure('Soy Sol, la asistent
 check('WhatsApp webhook uses it', readFileSync('app/api/webhook/route.ts', 'utf8').includes('ensureFirstReplyDisclosure('));
 check('web chat uses it', readFileSync('app/api/chat/route.ts', 'utf8').includes('ensureFirstReplyDisclosure('));
 
+// 2026-12-20: the introduction must never land inside a word.
+const es = (x: string) => ensureFirstReplyDisclosure(x, true, 'es').text;
+check('emoji greeting, no punctuation', es('Hola 😊 Para la Tienda Cuba no se paga con Stripe: se paga con tarjeta.') === 'Hola 😊 Soy Sol, la asistente virtual de Oiikon. Para la Tienda Cuba no se paga con Stripe: se paga con tarjeta.');
+check('emoji greeting then "No,"', es('Hola 😊 No, para su E1500LFP no necesita comprar el cable aparte.') === 'Hola 😊 Soy Sol, la asistente virtual de Oiikon. No, para su E1500LFP no necesita comprar el cable aparte.');
+check('greeting with a comma', es('Hola, aquí puede pedir el panel; la página le muestra el costo.') === 'Hola. Soy Sol, la asistente virtual de Oiikon. Aquí puede pedir el panel; la página le muestra el costo.');
+check('greeting with a name', es('¡Hola, María! La F1000LFP cuesta $483.99.') === '¡Hola, María! Soy Sol, la asistente virtual de Oiikon. La F1000LFP cuesta $483.99.');
+check('greeting sentence', es('Hola, buenas tardes. El panel cuesta $115.') === 'Hola, buenas tardes. Soy Sol, la asistente virtual de Oiikon. El panel cuesta $115.');
+check('bare greeting word', es('Hola la planta de 1500 watts llega a Ciego de Ávila.') === 'Hola. Soy Sol, la asistente virtual de Oiikon. La planta de 1500 watts llega a Ciego de Ávila.');
+check('"Holanda" is not a greeting', es('Holanda no tiene entrega.') === 'Soy Sol, la asistente virtual de Oiikon. Holanda no tiene entrega.');
+for (const sample of ['Hola 😊 Para la Tienda Cuba', 'Hola 😊 No, para su E1500LFP', 'Buenas 👋 tenemos paneles de 590 watts']) {
+  const out = es(sample + ' y más texto.');
+  check('never splits a word: ' + sample, !/[\p{L}\p{N}] Soy Sol/u.test(out) || /[.!] Soy Sol/.test(out));
+}
+
 console.log(fail === 0 ? `\n${pass}/${pass} smoke tests passed.` : `\n${pass} passed, ${fail} FAILED.`);
 process.exit(fail === 0 ? 0 : 1);
