@@ -94,7 +94,7 @@ check('db: far → 72 to 120 hours', mig2.includes('case when v_is_far then 72 e
 const dir = formatCubaArrivalDirective({ fromCubaAd: true });
 check('first reply: one short question (owner 2026-12-20)', dir.includes('¿Es para La Habana o para otra provincia?') && dir.includes('ÚNICA pregunta permitida'));
 check('first reply: link at once on a buy intent', dir.includes('pon el link del producto en este mismo mensaje y pide el municipio como frase'));
-check('first reply: no link yet', dir.includes('En este primer mensaje NO pongas link.'));
+check('first reply: no link for a plain greeting', dir.includes('Si solo saluda o pide información, NO pongas link todavía.'));
 
 const digest = readFileSync('app/api/cron/hot-leads-digest/route.ts', 'utf8');
 check('daily digest: test chats left out of open hand-offs', digest.includes(".eq('is_test', true)") && digest.includes('!testIds.has(h.conversation_id as string)'));
