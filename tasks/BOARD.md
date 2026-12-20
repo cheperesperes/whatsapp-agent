@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol: Tienda Cuba quotes get follow-ups too** (owner 2026-12-20: "help me to make this better", after the rule review). The same-day and day-after follow-ups skipped every Cuba chat (a "cuba" mention = skip; only U.S. product links counted as a quote). Now a Tienda Cuba quote counts, with Cuba wording, and nobody who may have just ordered is nudged. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
