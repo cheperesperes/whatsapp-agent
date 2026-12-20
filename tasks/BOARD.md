@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol: Tienda Cuba quotes get follow-ups too** (owner 2026-12-20: "help me to make this better", after the rule review). The same-day and day-after follow-ups skipped every Cuba chat (a "cuba" mention = skip; only U.S. product links counted as a quote). Now a Tienda Cuba quote counts, with Cuba wording, and nobody who may have just ordered is nudged. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-20 — **Sol: one short question in the first reply, link with the buy intent, panel compatibility in plain words** (owner 2026-12-20: "yes" to both rule changes; "what about a question about if a panel is compatible with a power station, EcoFlow for example… we have to assume low knowledge on the client's part"). (#407)
+- 2026-12-20 — **Sol: Tienda Cuba quotes get follow-ups too** (owner 2026-12-20: "help me to make this better", after the rule review). The same-day and day-after follow-ups skipped every Cuba chat (a "cuba" mention = skip; only U.S. product links counted as a quote). Now a Tienda Cuba quote counts, with Cuba wording, and nobody who may have just ordered is nudged. (#406)
 - 2026-12-20 — **Sol: payment check about an hour after the customer says yes, with the right store's link (USA vs Cuba)** (owner 2026-12-20: "follow the Ok"; "make sure we have built in the correct payment link with the USA vs Cuba"). The old nudge only knew PayPal links and had been dead since 2026-06-28. (#404; #405 tightens it: the yes must answer the link)
 - 2026-12-20 — **Sol sizes big systems before handing off** (owner 2026-12-20: "yes"). For big or all-day loads Sol does the watts × hours math, asks the one question that changes the size, names catalog parts, and hands off only when the customer asks for the price or wants to buy. (#403)
 - 2026-12-19 — **Tienda Cuba: delivery deadlines + shared trips** (owner 2026-12-19: "make sure we don't pass the date we agree"; "recommend delivery in the same trip to optimize fuel"; alerts by email and WhatsApp). Daily 7:40 a.m. Cuba: paid, not-delivered Cuba orders with "Entregar antes de" (paid time + 48 h near / 120 h far, or the sea days), late / due-in-24 h sections, and same-province trips; nothing sent when none are pending. Admin (oiikon.com/admin.html) shows the deadline on each order. (PR pending owner OK) (#402)
