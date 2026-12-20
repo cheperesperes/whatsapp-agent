@@ -24,6 +24,8 @@ export interface FollowupInput {
   customerName: string | null;
   lastAssistantContent: string;
   language: 'es' | 'en';
+  /** 'cuba' = Tienda Cuba wording (no model guess, no "link de pago"). */
+  market?: 'usa' | 'cuba';
 }
 
 // Pay-link nudge supports the four languages Sol speaks (es/en/fr/ht).
@@ -121,6 +123,12 @@ export function buildFollowupDraft(input: FollowupInput): string {
   const { customerName, lastAssistantContent, language } = input;
   const model = extractProductModel(lastAssistantContent);
   const first = formatFirstName(customerName);
+
+  if (input.market === 'cuba') {
+    return language === 'en'
+      ? `${first ? `Hi ${first}, ` : 'Hi, '}just checking in on what I shared for Cuba. Any questions I can clear up? No pressure — happy to help whenever you're ready. 😊`
+      : `${first ? `Hola ${first}, ` : 'Hola, '}quería ver si pudo revisar lo que le compartí para Cuba. ¿Alguna duda que le pueda aclarar? Sin compromiso — aquí estoy cuando guste. 😊`;
+  }
 
   if (language === 'en') {
     const greeting = first ? `Hi ${first}, ` : 'Hi, ';
@@ -338,6 +346,23 @@ export type FollowupKind =
  * definition send-followups has always used. */
 export const PRODUCT_QUOTE_RE = /https?:\/\/(?:www\.)?oiikon\.com\/product\//i;
 
+/**
+ * Is this message of Sol's a quote worth following up, and for which store?
+ * (owner 2026-12-20: Tienda Cuba quotes got no follow-up because only U.S.
+ * product links counted.)
+ *  - U.S. store: a storefront product link, as always.
+ *  - Tienda Cuba: a Tienda Cuba link, or — in a chat that came from a Cuba ad
+ *    (`cubaChat`) — a price, because there Sol gives the price first and the
+ *    link only once the municipality is known.
+ * A U.S. product link always means the U.S. store, also in a Cuba-ad chat.
+ */
+export function quoteMarket(content: string, opts: { cubaChat?: boolean } = {}): BuyMarket | null {
+  if (CUBA_LINK_RE.test(content)) return 'cuba';
+  if (PRODUCT_QUOTE_RE.test(content)) return 'usa';
+  if (opts.cubaChat && /\$\s?\d/.test(content)) return 'cuba';
+  return null;
+}
+
 /** Max automated nudges per conversation, across all kinds. */
 export const MAX_AUTO_NUDGES = 2;
 /** Minimum spacing between two automated nudges. */
@@ -349,6 +374,8 @@ export interface QuoteNudgeInput {
   language: NudgeLanguage;
   /** Rotates the copy so consecutive leads don't read identical. Any int. */
   variant?: number;
+  /** 'cuba' = Tienda Cuba wording (card on the Cuba store, no "link de pago"). */
+  market?: BuyMarket;
 }
 
 /**
@@ -361,6 +388,15 @@ export function buildQuoteNudgeDraft(input: QuoteNudgeInput): string {
   const model = extractProductModel(lastAssistantContent);
   const first = formatFirstName(customerName);
   const v = Math.abs(input.variant ?? 0) % 2;
+
+  // Tienda Cuba (owner 2026-12-20): Cuba quotes used to get no follow-up at
+  // all. Spanish unless the customer writes in English; no price, no model
+  // guess, no PayPal/Affirm/"link de pago" (those are the U.S. store's).
+  if (input.market === 'cuba') {
+    return language === 'en'
+      ? `${first ? `Hi ${first}, ` : 'Hi, '}just circling back on what we looked at for Cuba. Any questions I can clear up? I'm here whenever you're ready — no pressure. 😊`
+      : `${first ? `Hola ${first}, ` : 'Hola, '}quedé pendiente con lo que vimos para Cuba. ¿Le quedó alguna duda que le pueda aclarar? Aquí estoy cuando guste, sin compromiso. 😊`;
+  }
 
   if (language === 'en') {
     const g = first ? `Hi ${first}, ` : 'Hi, ';
