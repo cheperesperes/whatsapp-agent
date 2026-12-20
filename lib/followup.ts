@@ -33,6 +33,10 @@ export interface PaylinkNudgeInput {
   customerName: string | null;
   lastAssistantContent: string;
   language: NudgeLanguage;
+  /** Store link to send again, on its own line. */
+  link?: string | null;
+  /** 'cuba' = Tienda Cuba wording (Visa/Mastercard on oiikon.com/cuba). */
+  market?: BuyMarket;
 }
 
 /**
@@ -168,6 +172,85 @@ export function hasPriorFollowup(
 export const PAYLINK_SENT_RE = /paypal\.com\/checkoutnow|checkoutnow\?token=/i;
 
 /**
+ * Owner 2026-12-20 ("follow the Ok"): since 2026-06-28 a close is the store's
+ * own link (product page or Tienda Cuba), not a PayPal checkoutnow URL, so
+ * PAYLINK_SENT_RE stopped matching and the payment-help nudge never fired
+ * again. A buy link is now any of the three.
+ */
+export const BUY_LINK_RE =
+  /https?:\/\/(?:www\.)?paypal\.com\/checkoutnow\S*|https?:\/\/(?:www\.)?oiikon\.com\/(?:(?:en\/)?product\/[^\s)]+|cuba(?:\/[^\s)]*)?)/i;
+
+/** Sol's own "this is your checkout" lead-in, built by the server on a buy signal. */
+const CHECKOUT_LEADIN_RE = /💳\s*(Pago seguro|Secure checkout)|👉\s*Secure checkout|link de pago seguro|secure pay(ment)? link/i;
+
+/**
+ * The customer's whole message says yes or asks how to pay. Whole-message on
+ * purpose: "ok pero es muy caro" or "sí, ¿y cuánto dura?" is a question, not a yes.
+ */
+export const ACCEPT_RE =
+  /^\s*(?:(?:ok(?:ay|ey)?|oki|va|vale|dale|listo|perfecto|de acuerdo|est[aá] bien|bueno|s[ií]+|claro|por favor|yes|yep|yeah|sure|please|great|perfect|sounds good|👍|👌)[\s,.!¡]*)+$|(?:m[aá]nda(?:me|melo)?|env[ií]a(?:me|melo)?|p[aá]sa(?:me|melo)?|send(?: me)?)\b.{0,25}\blink\b|\b(?:c[oó]mo (?:ser[ií]a|es|hago|se hace|puedo hacer) (?:el |la )?(?:pago|compra|pedido)|c[oó]mo (?:pago|compro|lo compro|lo pago)|how (?:do|can) i (?:pay|buy|order))\b|\b(?:lo quiero|la quiero|los quiero|quiero comprar(?:lo|la)?|quiero pagar|te hago el pedido|hago el pedido|voy a comprar(?:lo|la)?|i(?:'ll| will) take it|i want to buy|i want it)\b/i;
+
+export type BuyMarket = 'usa' | 'cuba';
+
+const CUBA_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/cuba(?:\/[^\s)]*)?/i;
+const USA_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/(?:en\/)?product\/[^\s)]+/i;
+const trimUrl = (u: string) => u.replace(/[.,;:!?]+$/, '');
+
+export interface CheckoutIntent {
+  /** Which store the customer is buying from: decided by the newest buy link
+   * Sol sent (Tienda Cuba link = 'cuba'; product page or PayPal = 'usa'). */
+  market: BuyMarket;
+  /** Store link of THAT market to send again (never a PayPal token: those
+   * expire; never a link of the other store). */
+  link: string | null;
+  /** Sol's message that carried the link (for the product model). */
+  linkMessage: string;
+  why: 'accepted' | 'checkout_link_last';
+}
+
+/**
+ * Did the customer get as far as "yes / how do I pay" with a buy link in
+ * hand, and then go quiet? `msgs` is the chat tail, NEWEST FIRST, and the
+ * caller has already checked that the newest message is Sol's.
+ *  - 'accepted': the customer's last message is a yes or a how-do-I-pay, and
+ *    Sol sent a buy link in this tail (before or after that message).
+ *  - 'checkout_link_last': Sol's newest message is the server-built checkout
+ *    message (sent only on a buy signal) or a PayPal link.
+ * A plain quote with a product link and no yes from the customer is NOT a
+ * checkout intent: that is the quote nudge's case.
+ *
+ * USA vs Cuba (owner 2026-12-20: "make sure we have built in the correct
+ * payment link with the USA vs Cuba"): the two stores have different links,
+ * prices and payment. The market is the one of the NEWEST buy link, and only
+ * a link of that market is sent again. `cubaChat` (the chat came from a Cuba
+ * ad) with a U.S. link as the newest one is a mismatch: no intent, no nudge.
+ */
+export function findCheckoutIntent(
+  msgs: Array<{ role: string; content: string }>,
+  opts: { cubaChat?: boolean } = {}
+): CheckoutIntent | null {
+  const assistant = msgs.filter((m) => m.role === 'assistant');
+  const withLink = assistant.find((m) => BUY_LINK_RE.test(m.content));
+  if (!withLink) return null;
+  // A message can carry both kinds only by mistake; Cuba wins so a U.S. link
+  // is never sent into a Cuba purchase.
+  const cubaUrl = withLink.content.match(CUBA_LINK_RE)?.[0];
+  const usaUrl = withLink.content.match(USA_LINK_RE)?.[0];
+  const market: BuyMarket = cubaUrl ? 'cuba' : 'usa';
+  if (opts.cubaChat && market === 'usa') return null;
+  const link = market === 'cuba' ? trimUrl(cubaUrl!) : usaUrl ? trimUrl(usaUrl) : null;
+  const newest = assistant[0];
+  if (newest === withLink && (PAYLINK_SENT_RE.test(newest.content) || CHECKOUT_LEADIN_RE.test(newest.content))) {
+    return { market, link, linkMessage: newest.content, why: 'checkout_link_last' };
+  }
+  const lastUser = msgs.find((m) => m.role === 'user');
+  if (lastUser && ACCEPT_RE.test(lastUser.content.trim())) {
+    return { market, link, linkMessage: withLink.content, why: 'accepted' };
+  }
+  return null;
+}
+
+/**
  * Build the pay-link-abandonment nudge: the customer asked to buy, Sol sent
  * a pay-link, and they went quiet without paying. Framed as PAYMENT HELP,
  * never "you didn't pay" — we assume friction or a question, not reluctance.
@@ -176,9 +259,26 @@ export const PAYLINK_SENT_RE = /paypal\.com\/checkoutnow|checkoutnow\?token=/i;
  * both crons).
  */
 export function buildPaylinkNudgeDraft(input: PaylinkNudgeInput): string {
+  const base = buildPaylinkNudgeText(input);
+  // The link goes on its own line (WhatsApp only makes it clickable that way).
+  return input.link ? `${base}\n\n${input.link}` : base;
+}
+
+function buildPaylinkNudgeText(input: PaylinkNudgeInput): string {
   const { customerName, lastAssistantContent, language } = input;
   const model = extractProductModel(lastAssistantContent);
   const first = formatFirstName(customerName);
+
+  // Tienda Cuba: its own payment (card on oiikon.com/cuba), never "link de
+  // pago", PayPal or Affirm. Spanish unless the customer writes in English.
+  if (input.market === 'cuba') {
+    if (language === 'en') {
+      const g = first ? `Hi ${first}, ` : 'Hi, ';
+      return `${g}any questions about your checkout for your order to Cuba? You pay with Visa or Mastercard on the Cuba store page — I'm here if anything came up or you'd like help finishing it. 😊`;
+    }
+    const g = first ? `Hola ${first}, ` : 'Hola, ';
+    return `${g}¿alguna duda con el pago de su pedido para Cuba? Se paga con Visa o Mastercard en la página de la Tienda Cuba — aquí estoy si surgió algo o si quiere que le ayude a completarlo. 😊`;
+  }
 
   if (language === 'en') {
     const g = first ? `Hi ${first}, ` : 'Hi, ';
