@@ -88,6 +88,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/operator-outbox",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/sync-inventory",
       "schedule": "*/10 * * * *"
     },

@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Reply to a WhatsApp customer without a computer** (owner 2026-12-20). A reply added to the new `operator_outbox` list is sent by Sol's server within about a minute and saved in the chat. (PR pending owner OK)
 - [ ] **Sol's introduction never lands inside a word** (found 2026-12-20 in tests: "Para la Tienda C Soy Sol… uba"). The one-line introduction on the first reply goes right after the greeting, never mid-word. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
