@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol's introduction never lands inside a word** (found 2026-12-20 in tests: "Para la Tienda C Soy Sol… uba"). The one-line introduction on the first reply goes right after the greeting, never mid-word. (PR pending owner OK)
+- [ ] **Sol answers "no panels for U.S. shipping" by itself** (owner 2026-12-20: a 14-panel quote request to Maryland was handed off and the customer waited). With no panel in stock in the U.S. catalog, Sol says so plainly and does not hand off. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-20 — **Sol's introduction never lands inside a word** (the one-line introduction on the first reply goes right after the greeting, never mid-word). (#416)
 - 2026-12-20 — **Funnel page: count Tienda Cuba links and buyers** (owner 2026-12-20: "yes"). The 7/30-day boxes count both stores' links, match paid orders by the buyer's phone too, and skip test orders. (#415)
 - 2026-12-20 — **Funnel page readable on the light dashboard** (owner 2026-12-20: "yes"). Dark text and pale dividers instead of the old dark-theme colours. (#414)
 - 2026-12-20 — **Funnel page: one row per ad** (owner 2026-12-20: "i want to track what add has better impac"). /dashboard/funnel shows, for each ad headline, chats, wrote again, got a link, told outside the delivery area, orders and paid. (#413)
