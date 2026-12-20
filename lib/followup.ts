@@ -213,7 +213,8 @@ export interface CheckoutIntent {
  * hand, and then go quiet? `msgs` is the chat tail, NEWEST FIRST, and the
  * caller has already checked that the newest message is Sol's.
  *  - 'accepted': the customer's last message is a yes or a how-do-I-pay, and
- *    Sol sent a buy link in this tail (before or after that message).
+ *    it answers Sol's message with the buy link (or Sol sent the link right
+ *    after it).
  *  - 'checkout_link_last': Sol's newest message is the server-built checkout
  *    message (sent only on a buy signal) or a PayPal link.
  * A plain quote with a product link and no yes from the customer is NOT a
@@ -230,23 +231,30 @@ export function findCheckoutIntent(
   opts: { cubaChat?: boolean } = {}
 ): CheckoutIntent | null {
   const assistant = msgs.filter((m) => m.role === 'assistant');
-  const withLink = assistant.find((m) => BUY_LINK_RE.test(m.content));
-  if (!withLink) return null;
-  // A message can carry both kinds only by mistake; Cuba wins so a U.S. link
-  // is never sent into a Cuba purchase.
-  const cubaUrl = withLink.content.match(CUBA_LINK_RE)?.[0];
-  const usaUrl = withLink.content.match(USA_LINK_RE)?.[0];
-  const market: BuyMarket = cubaUrl ? 'cuba' : 'usa';
-  if (opts.cubaChat && market === 'usa') return null;
-  const link = market === 'cuba' ? trimUrl(cubaUrl!) : usaUrl ? trimUrl(usaUrl) : null;
   const newest = assistant[0];
-  if (newest === withLink && (PAYLINK_SENT_RE.test(newest.content) || CHECKOUT_LEADIN_RE.test(newest.content))) {
-    return { market, link, linkMessage: newest.content, why: 'checkout_link_last' };
+  const hasLink = (m?: { content: string }) => !!m && BUY_LINK_RE.test(m.content);
+  const build = (m: { content: string }, why: CheckoutIntent['why']): CheckoutIntent | null => {
+    // A message can carry both kinds only by mistake; Cuba wins so a U.S. link
+    // is never sent into a Cuba purchase.
+    const cubaUrl = m.content.match(CUBA_LINK_RE)?.[0];
+    const usaUrl = m.content.match(USA_LINK_RE)?.[0];
+    const market: BuyMarket = cubaUrl ? 'cuba' : 'usa';
+    if (opts.cubaChat && market === 'usa') return null;
+    const link = market === 'cuba' ? trimUrl(cubaUrl!) : usaUrl ? trimUrl(usaUrl) : null;
+    return { market, link, linkMessage: m.content, why };
+  };
+  if (hasLink(newest) && (PAYLINK_SENT_RE.test(newest.content) || CHECKOUT_LEADIN_RE.test(newest.content))) {
+    return build(newest, 'checkout_link_last');
   }
-  const lastUser = msgs.find((m) => m.role === 'user');
-  if (lastUser && ACCEPT_RE.test(lastUser.content.trim())) {
-    return { market, link, linkMessage: withLink.content, why: 'accepted' };
-  }
+  // The yes must be about the link: either Sol's newest message (sent after
+  // the yes) carries it, or the yes answers the message that carried it. An
+  // "Ok" to Sol's goodbye with an old link further up is NOT a yes to buy
+  // (real chat 2026-12-19: "Cuando quiera retomarlo, aquí estoy." → "Ok").
+  const iUser = msgs.findIndex((m) => m.role === 'user');
+  if (iUser === -1 || !ACCEPT_RE.test(msgs[iUser].content.trim())) return null;
+  if (hasLink(newest)) return build(newest, 'accepted');
+  const answered = msgs.slice(iUser + 1).find((m) => m.role === 'assistant');
+  if (hasLink(answered)) return build(answered!, 'accepted');
   return null;
 }
 

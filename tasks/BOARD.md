@@ -22,13 +22,13 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol: payment check about an hour after the customer says yes** (owner 2026-12-20: "yes" to "follow the Ok"). The payment-help nudge only knew PayPal links, which stopped on 2026-06-28, so it never fired again. Now it counts the store's own links, needs a yes or a how-do-I-pay from the customer, runs 45 min–12 h after the last message, and sends the store link again. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-20 — **Sol: payment check about an hour after the customer says yes, with the right store's link (USA vs Cuba)** (owner 2026-12-20: "follow the Ok"; "make sure we have built in the correct payment link with the USA vs Cuba"). The old nudge only knew PayPal links and had been dead since 2026-06-28. (#404; #405 tightens it: the yes must answer the link)
 - 2026-12-20 — **Sol sizes big systems before handing off** (owner 2026-12-20: "yes"). For big or all-day loads Sol does the watts × hours math, asks the one question that changes the size, names catalog parts, and hands off only when the customer asks for the price or wants to buy. (#403)
 - 2026-12-19 — **Tienda Cuba: delivery deadlines + shared trips** (owner 2026-12-19: "make sure we don't pass the date we agree"; "recommend delivery in the same trip to optimize fuel"; alerts by email and WhatsApp). Daily 7:40 a.m. Cuba: paid, not-delivered Cuba orders with "Entregar antes de" (paid time + 48 h near / 120 h far, or the sea days), late / due-in-24 h sections, and same-province trips; nothing sent when none are pending. Admin (oiikon.com/admin.html) shows the deadline on each order. (PR pending owner OK) (#402)
 - 2026-12-19 — **Tienda Cuba: buyers who live outside the U.S. + Caimito in the far area** (owner: "Any country, minus sanctioned"; "Move Caimito to far list"). Checkout "País donde vives"; outside the U.S. a passport, national ID or permanent residence card plus issuing country (not Cuba, Iran or North Korea); refused residence: Cuba, Iran, North Korea, Crimea, Sevastopol, Donetsk, Luhansk. Database (cuba_buyers_outside_us_20261219, cuba_caimito_far_area_20261219), payment link v7 (buyer country to TropiPay), 35 /cuba pages and Sol (#401) live; checkout fee and total now follow the municipality chosen.
