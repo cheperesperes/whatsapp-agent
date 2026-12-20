@@ -47,7 +47,7 @@ const STEPS: Array<{ key: keyof StageRates; pct: keyof StageRates; label: string
   { key: 'convos', pct: 'convos', label: 'Chats' },
   { key: 'turn1_reply', pct: 'pct_turn1_reply', label: 'Respondió turno 1' },
   { key: 'reached_link', pct: 'pct_reached_link', label: 'Recibió link' },
-  { key: 'reached_paylink', pct: 'pct_reached_paylink', label: 'Recibió pay-link' },
+  { key: 'reached_paylink', pct: 'pct_reached_paylink', label: 'Recibió pay-link (EE.UU.)' },
   { key: 'paid', pct: 'pct_paid', label: 'Pagó' },
 ];
 
@@ -129,7 +129,7 @@ export default function FunnelPage() {
         </button>
       </div>
       <p style={{ color: '#54656F', fontSize: 13, marginTop: 0 }}>
-        Cuántos leads sobreviven cada paso. Mide si los arreglos mueven la tasa. Rojo = bajo 50%.
+        Cuántos leads sobreviven cada paso. Mide si los arreglos mueven la tasa. Rojo = bajo 50%. «Recibió link» cuenta los links de la tienda de EE.UU. y de la Tienda Cuba; «pay-link» solo existe en la tienda de EE.UU.
       </p>
 
       {loading && <p style={{ color: '#54656F' }}>Cargando…</p>}
@@ -158,7 +158,7 @@ export default function FunnelPage() {
                 <th style={{ padding: '6px 8px' }}>Chats</th>
                 <th style={{ padding: '6px 8px' }}>Resp. T1</th>
                 <th style={{ padding: '6px 8px' }}>Link</th>
-                <th style={{ padding: '6px 8px' }}>Pay-link</th>
+                <th style={{ padding: '6px 8px' }}>Pay-link (EE.UU.)</th>
                 <th style={{ padding: '6px 8px' }}>Pagó</th>
               </tr>
             </thead>
