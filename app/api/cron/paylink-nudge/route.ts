@@ -7,7 +7,7 @@ import {
   buildPaylinkNudgeDraft,
   hasPriorFollowup,
   extractProductModel,
-  PAYLINK_SENT_RE,
+  findCheckoutIntent,
   type NudgeLanguage,
 } from '@/lib/followup';
 import { detectLanguage } from '@/lib/language';
@@ -37,10 +37,12 @@ export const maxDuration = 60;
 // Guards (any short-circuits a candidate):
 //   • Auth: CRON_SECRET bearer OR logged-in dashboard session.
 //   • Force dry-run unless PAYLINK_NUDGE_ENABLED=true. `?dry=1` also forces it.
-//   • Window: last activity 2-6h ago (room to pay on their own first, still
-//     same-evening + well inside the 24h policy window).
+//   • Window: last activity 45 min-12 h ago (owner 2026-12-20; was 2-6 h),
+//     and the customer's last message inside the 24h policy window.
 //   • Customer-silent: last message is Sol's, not the customer's.
-//   • Pay-link actually sent: last assistant message matches PAYLINK_SENT_RE.
+//   • Checkout intent (findCheckoutIntent): the customer said yes or asked
+//     how to pay with a buy link in hand, or Sol's last message is the
+//     checkout link. Store links count (PayPal-only matching died 2026-06-28).
 //   • NOT already paid: no orders row for this phone in the last ~26h. (The
 //     single most important guard — never nudge someone who just paid.)
 //   • No prior nudge (either cron). No opt-out / escalated / closed.
@@ -48,8 +50,12 @@ export const maxDuration = 60;
 //   • Per-run cap PAYLINK_NUDGE_MAX_SEND (default 25).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const WINDOW_LOWER_HOURS = 2;
-const WINDOW_UPPER_HOURS = 6;
+// Owner 2026-12-20 ("follow the Ok"): check about an hour after the yes, not
+// 2-6 h later. The dispatcher runs hourly, so the nudge lands 45-105 min after
+// the last message. Upper bound 12 h so a yes given late at night is still
+// caught the next morning, after quiet hours.
+const WINDOW_LOWER_HOURS = 0.75;
+const WINDOW_UPPER_HOURS = 12;
 const MESSAGE_TAIL = 12;
 const POLICY_WINDOW_HOURS = 23; // hard 24h WhatsApp window, with margin
 
@@ -187,9 +193,11 @@ export async function GET(req: NextRequest) {
       skipped.push({ conversation_id: c.id, reason: 'customer_replied' });
       continue;
     }
-    // Sol must have actually sent a pay-link (not just a product link).
-    if (!PAYLINK_SENT_RE.test(last.content)) {
-      skipped.push({ conversation_id: c.id, reason: 'no_paylink_sent' });
+    // The customer said yes (or asked how to pay) with a buy link in hand, or
+    // Sol's last message is the checkout link itself. A plain quote is not it.
+    const intent = findCheckoutIntent(msgs);
+    if (!intent) {
+      skipped.push({ conversation_id: c.id, reason: 'no_checkout_intent' });
       continue;
     }
     // Must have engaged, and their last inbound must be inside the 24h window.
@@ -206,10 +214,15 @@ export async function GET(req: NextRequest) {
     }
 
     // One touch-1 only — sol_followups ledger row OR legacy text markers.
-    const { count: nudgeCount } = await supabase
+    const { count: nudgeCount, error: ledgerReadErr } = await supabase
       .from('sol_followups')
       .select('id', { count: 'exact', head: true })
       .eq('conversation_id', c.id);
+    // Fail closed (owner 2026-12-19): if the ledger can't be read, don't nudge.
+    if (ledgerReadErr) {
+      skipped.push({ conversation_id: c.id, reason: 'ledger_read_failed', detail: ledgerReadErr.message });
+      continue;
+    }
     const assistantMsgs = msgs.filter((m) => m.role === 'assistant').map((m) => ({ content: m.content }));
     if ((nudgeCount ?? 0) > 0 || hasPriorFollowup(assistantMsgs)) {
       skipped.push({ conversation_id: c.id, reason: 'already_nudged' });
@@ -236,12 +249,13 @@ export async function GET(req: NextRequest) {
 
     const draft = buildPaylinkNudgeDraft({
       customerName: c.customer_name,
-      lastAssistantContent: last.content,
+      lastAssistantContent: intent.linkMessage,
       language,
+      link: intent.link,
     });
 
     if (dryRun) {
-      sent.push({ conversation_id: c.id, phone: c.phone_number, name: c.customer_name, language, preview: draft });
+      sent.push({ conversation_id: c.id, phone: c.phone_number, name: c.customer_name, language, why: intent.why, preview: draft });
       continue;
     }
 
@@ -253,7 +267,7 @@ export async function GET(req: NextRequest) {
         conversation_id: c.id,
         phone_number: c.phone_number,
         kind: 'paylink_nudge',
-        sku: extractProductModel(last.content),
+        sku: extractProductModel(intent.linkMessage),
         message: draft,
       });
       if (ledgerErr) console.error(`[paylink-nudge] ledger insert failed conv=${c.id}: ${ledgerErr.message}`);

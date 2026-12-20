@@ -7,6 +7,9 @@
  */
 import {
   buildFollowupDraft,
+  buildPaylinkNudgeDraft,
+  findCheckoutIntent,
+  ACCEPT_RE,
   extractProductModel,
   formatFirstName,
   hasPriorFollowup,
@@ -167,6 +170,43 @@ check('window: June quote is outside', isInCurrentWindow('2026-06-11T00:01:00Z',
 check('window: June nudge does not count', isInCurrentWindow('2026-06-11T18:01:00Z', lastInbound), false);
 check('window: quote right after the inbound is inside', isInCurrentWindow('2026-12-19T05:01:09Z', lastInbound), true);
 check('window: nudge later the same day is inside', isInCurrentWindow('2026-12-19T13:05:32Z', lastInbound), true);
+
+// ── Payment check after the customer says yes (owner 2026-12-20) ──
+// Chat tails are NEWEST FIRST, the newest message is Sol's.
+const A = (content: string) => ({ role: 'assistant', content });
+const U = (content: string) => ({ role: 'user', content });
+const quote = 'El E3600LFP está en *$949 USD* · envío gratis en EE.UU.\n\n👉 https://oiikon.com/product/pecron-e3600lfp\n\n¿Se lo dejo listo?';
+// Real chat 2026-06-27: price + link, "Ok", Sol asks something, silence.
+const okAfterQuote = findCheckoutIntent([A('¡Perfecto! ¿A qué estado se lo enviamos?'), U('Ok'), A(quote), U('El precio')]);
+check('yes after a quote link: intent', okAfterQuote?.why, 'accepted');
+check('yes after a quote link: store link kept', okAfterQuote?.link, 'https://oiikon.com/product/pecron-e3600lfp');
+// Real chat 2026-06-29: "Si", then the server-built checkout message.
+const serverLink = findCheckoutIntent([A('¡Perfecto! 👇\n\n💳 Pago seguro — elija cómo pagar (tarjeta / Affirm a meses / Apple Pay / Google Pay / PayPal, sin cuenta):\nhttps://oiikon.com/product/pecron-f3000lfp\n\nPago protegido.'), U('Si')]);
+check('checkout message last: intent', serverLink?.why, 'checkout_link_last');
+check('checkout message last: link', serverLink?.link, 'https://oiikon.com/product/pecron-f3000lfp');
+// Old PayPal link: intent, but the token is never sent again.
+const paypal = findCheckoutIntent([A('💳 Tu link de pago seguro:\nhttps://www.paypal.com/checkoutnow?token=4U243622EF306081S'), U('Siiiiii')]);
+check('paypal link last: intent', paypal?.why, 'checkout_link_last');
+check('paypal link: not sent again', paypal?.link, null);
+// Tienda Cuba link + how do I pay.
+const cuba = findCheckoutIntent([A('Se paga con Visa o Mastercard en la misma página.'), U('Y como sería el pago'), A('El panel cuesta $115.\n\nhttps://www.oiikon.com/cuba/waaree-elite-590w'), U('Hola')]);
+check('cuba link + how do I pay: intent', cuba?.why, 'accepted');
+check('cuba link kept', cuba?.link, 'https://www.oiikon.com/cuba/waaree-elite-590w');
+// NOT an intent: a quote and silence, a question, an objection, no link at all.
+check('quote then silence: no intent', findCheckoutIntent([A(quote), U('El precio')]), null);
+check('question after quote: no intent', findCheckoutIntent([A('Dura casi 2 días.'), U('ok y cuánto dura?'), A(quote)]), null);
+check('objection: no intent', findCheckoutIntent([A('Entiendo.'), U('Ok pero es muy caro'), A(quote)]), null);
+check('yes with no link sent: no intent', findCheckoutIntent([A('¿A qué estado se lo enviamos?'), U('Ok'), A('Tenemos varios modelos.')]), null);
+for (const yes of ['Ok', 'ok.', 'Sí', 'Siiiiii', 'Si por favor', 'Dale', 'yes', 'Ok 👍', 'manda el link', 'Mándame el link', 'Y como sería el pago', 'how do I pay', 'lo quiero', 'te hago el pedido hoy']) {
+  check(`accept: "${yes}"`, ACCEPT_RE.test(yes), true);
+}
+for (const no of ['Ok pero es muy caro', 'sí, ¿y cuánto dura?', 'no', 'lo voy a pensar', 'gracias', 'cuánto cuesta', 'okay what about shipping']) {
+  check(`not an accept: "${no}"`, ACCEPT_RE.test(no), false);
+}
+const again = buildPaylinkNudgeDraft({ customerName: 'Pablo', lastAssistantContent: quote, language: 'es', link: 'https://oiikon.com/product/pecron-e3600lfp' });
+check('nudge: link on its own last line', again.endsWith('\n\nhttps://oiikon.com/product/pecron-e3600lfp'), true);
+check('nudge: counted as a follow-up (never sent twice)', hasPriorFollowup([{ content: again }]), true);
+check('nudge without link: unchanged text', /\n/.test(buildPaylinkNudgeDraft({ customerName: null, lastAssistantContent: quote, language: 'es' })), false);
 
 // ── Summary ───────────────────────────────────────────────────
 

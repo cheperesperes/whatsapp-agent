@@ -20,8 +20,10 @@ export const maxDuration = 240;
 
 const JOBS = [
   'send-followups',
-  'sales-followup',
+  // paylink-nudge before sales-followup (owner 2026-12-20): a customer who said
+  // yes gets the payment-help message, not the generic quote nudge.
   'paylink-nudge',
+  'sales-followup',
   'web-lead-followup',
 ] as const;
 
