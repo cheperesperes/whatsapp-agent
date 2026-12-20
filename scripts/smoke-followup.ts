@@ -226,6 +226,10 @@ check('Cuba nudge: counted as a follow-up', hasPriorFollowup([{ content: cubaNud
 check('Cuba nudge EN: counted as a follow-up', hasPriorFollowup([{ content: buildPaylinkNudgeDraft({ customerName: null, lastAssistantContent: cubaLinkMsg, language: 'en', market: 'cuba' }) }]), true);
 const usaNudge = buildPaylinkNudgeDraft({ customerName: 'Pablo', lastAssistantContent: quote, language: 'es', link: okAfterQuote?.link, market: 'usa' });
 check('USA nudge: no Cuba link or wording', /oiikon\.com\/cuba|Tienda Cuba/i.test(usaNudge), false);
+// Real chat 2026-12-19: "Ok" to Sol's goodbye, with a link further up: not a yes to buy.
+check('Ok to a goodbye: no intent', findCheckoutIntent([A('Gracias, Alberto, que esté muy bien. 😊'), U('Ok'), A('Entendido, Alberto. Cuando quiera retomarlo, aquí estoy. 😊'), U('Ok'), A(cubaLinkMsg), U('Yo quiero 3')]), null);
+// Yes first, then Sol sends the Cuba link (no checkout lead-in in Cuba mode).
+check('yes, then Sol sends the link: intent', findCheckoutIntent([A(cubaLinkMsg), U('lo quiero'), A('El panel cuesta $115.')])?.why, 'accepted');
 const again = buildPaylinkNudgeDraft({ customerName: 'Pablo', lastAssistantContent: quote, language: 'es', link: 'https://oiikon.com/product/pecron-e3600lfp' });
 check('nudge: link on its own last line', again.endsWith('\n\nhttps://oiikon.com/product/pecron-e3600lfp'), true);
 check('nudge: counted as a follow-up (never sent twice)', hasPriorFollowup([{ content: again }]), true);
