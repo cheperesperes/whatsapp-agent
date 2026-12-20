@@ -81,6 +81,9 @@
     },
     "app/api/cron/handoff-reminder/route.ts": {
       "maxDuration": 60
+    },
+    "app/api/cron/cuba-deliveries/route.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
@@ -175,6 +178,10 @@
     {
       "path": "/api/cron/handoff-reminder",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/cuba-deliveries",
+      "schedule": "40 12 * * *"
     }
   ],
   "headers": [
