@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol: no automated follow-up on top of a person's message** (2026-12-20: the owner approved replies to four customers from the dashboard; the automated follow-ups would have written to them again the same day). (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 

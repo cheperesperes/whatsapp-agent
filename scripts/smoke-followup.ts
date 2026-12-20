@@ -9,6 +9,7 @@ import {
   buildFollowupDraft,
   buildQuoteNudgeDraft,
   quoteMarket,
+  personWroteAfterLastInbound,
   buildPaylinkNudgeDraft,
   findCheckoutIntent,
   ACCEPT_RE,
@@ -265,6 +266,15 @@ check('guard: no order for a stranger', guard.hasOrder('+14075550000'), false);
 check('guard: Cuba order with no buyer phone after the last message = maybe theirs', guard.cubaOrderMaybeTheirs('+14075550000', '2026-12-20T11:00:00Z'), true);
 check('guard: only another buyer\'s Cuba order since = not theirs', guard.cubaOrderMaybeTheirs('+14075550000', '2026-12-20T12:30:00Z'), false);
 check('guard: Cuba order before the last message = not counted', guard.cubaOrderMaybeTheirs('+14075550000', '2026-12-20T14:00:00Z'), false);
+
+// ── No automated follow-up on top of a person's message (owner 2026-12-20) ──
+const inbound = '2026-12-19T19:46:00Z';
+const M = (role: string, created_at: string) => ({ role, created_at });
+check('Sol answered within seconds: not a person', personWroteAfterLastInbound([M('assistant', '2026-12-19T19:46:09Z'), M('user', inbound)], inbound), false);
+check('a message 13 h later, not in the ledger: a person wrote', personWroteAfterLastInbound([M('assistant', '2026-12-20T08:40:00Z'), M('assistant', '2026-12-19T19:46:09Z'), M('user', inbound)], inbound), true);
+check('same message, but it is our own nudge (ledger): not a person', personWroteAfterLastInbound([M('assistant', '2026-12-20T08:40:00Z'), M('user', inbound)], inbound, ['2026-12-20T08:40:02Z']), false);
+check('a nudge AND a later person message: a person wrote', personWroteAfterLastInbound([M('assistant', '2026-12-20T12:00:00Z'), M('assistant', '2026-12-20T08:40:00Z'), M('user', inbound)], inbound, ['2026-12-20T08:40:02Z']), true);
+check('messages before the last inbound do not count', personWroteAfterLastInbound([M('user', inbound), M('assistant', '2026-12-19T10:00:00Z')], inbound), false);
 
 // ── Summary ───────────────────────────────────────────────────
 

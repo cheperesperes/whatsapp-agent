@@ -6,6 +6,7 @@ import { sendWhatsAppMessage } from '@/lib/whatsapp';
 import {
   buildPaylinkNudgeDraft,
   hasPriorFollowup,
+  personWroteAfterLastInbound,
   extractProductModel,
   findCheckoutIntent,
   type NudgeLanguage,
@@ -241,6 +242,12 @@ export async function GET(req: NextRequest) {
     // Fail closed (owner 2026-12-19): if the ledger can't be read, don't nudge.
     if (ledgerReadErr) {
       skipped.push({ conversation_id: c.id, reason: 'ledger_read_failed', detail: ledgerReadErr.message });
+      continue;
+    }
+    // Owner 2026-12-20: a person already wrote after the customer's last
+    // message → no automated nudge on top of it.
+    if (personWroteAfterLastInbound(msgs, lastUser.created_at)) {
+      skipped.push({ conversation_id: c.id, reason: 'person_already_followed_up' });
       continue;
     }
     const assistantMsgs = msgs.filter((m) => m.role === 'assistant').map((m) => ({ content: m.content }));

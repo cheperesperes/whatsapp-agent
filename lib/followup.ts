@@ -363,6 +363,32 @@ export function quoteMarket(content: string, opts: { cubaChat?: boolean } = {}):
   return null;
 }
 
+/**
+ * Owner 2026-12-20: when a person already wrote to the customer after their
+ * last message (from the dashboard or the operator's WhatsApp), Sol must not
+ * add an automated follow-up on top of it the same day.
+ *
+ * Sol answers within seconds of an inbound message, so an assistant message
+ * sent more than MANUAL_GAP_MINUTES after the customer's last message is
+ * either a person's message or one of our own automated nudges. The nudges
+ * are in the sol_followups ledger (`nudgeTimes`); anything else is a person.
+ */
+export const MANUAL_GAP_MINUTES = 30;
+export function personWroteAfterLastInbound(
+  msgs: Array<{ role: string; created_at: string }>,
+  lastInboundAt: string,
+  nudgeTimes: string[] = []
+): boolean {
+  const from = Date.parse(lastInboundAt) + MANUAL_GAP_MINUTES * 60 * 1000;
+  const nudges = nudgeTimes.map((t) => Date.parse(t));
+  return msgs.some((m) => {
+    if (m.role !== 'assistant') return false;
+    const t = Date.parse(m.created_at);
+    if (!(t > from)) return false;
+    return !nudges.some((n) => Math.abs(n - t) <= 5 * 60 * 1000);
+  });
+}
+
 /** Max automated nudges per conversation, across all kinds. */
 export const MAX_AUTO_NUDGES = 2;
 /** Minimum spacing between two automated nudges. */
