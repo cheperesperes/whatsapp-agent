@@ -203,6 +203,29 @@ for (const yes of ['Ok', 'ok.', 'Sí', 'Siiiiii', 'Si por favor', 'Dale', 'yes',
 for (const no of ['Ok pero es muy caro', 'sí, ¿y cuánto dura?', 'no', 'lo voy a pensar', 'gracias', 'cuánto cuesta', 'okay what about shipping']) {
   check(`not an accept: "${no}"`, ACCEPT_RE.test(no), false);
 }
+// ── USA vs Cuba (owner 2026-12-20) ──
+check('usa market from a product link', okAfterQuote?.market, 'usa');
+check('cuba market from a Tienda Cuba link', cuba?.market, 'cuba');
+const cubaLinkMsg = 'El panel cuesta $115.\n\nhttps://www.oiikon.com/cuba/waaree-elite-590w';
+// Sol first quoted the U.S. store, then the Tienda Cuba: only the Cuba link goes out.
+const switched = findCheckoutIntent([A('Con gusto.'), U('Ok'), A(cubaLinkMsg), U('es para Cuba'), A(quote), U('precio')]);
+check('switched to Cuba: market', switched?.market, 'cuba');
+check('switched to Cuba: Cuba link, never the U.S. one', switched?.link, 'https://www.oiikon.com/cuba/waaree-elite-590w');
+// The other way round: Cuba first, then a U.S. address.
+const toUsa = findCheckoutIntent([A('Listo.'), U('Ok'), A(quote), U('mejor a mi casa en Miami'), A(cubaLinkMsg)]);
+check('switched to USA: market', toUsa?.market, 'usa');
+check('switched to USA: product link, never the Cuba one', toUsa?.link, 'https://oiikon.com/product/pecron-e3600lfp');
+// A chat from a Cuba ad whose newest link is a U.S. product link: no nudge.
+check('Cuba ad chat with a U.S. link: no intent', findCheckoutIntent([A('¿A qué estado?'), U('Ok'), A(quote)], { cubaChat: true }), null);
+check('Cuba ad chat with a Cuba link: intent', findCheckoutIntent([A('Con gusto.'), U('Ok'), A(cubaLinkMsg)], { cubaChat: true })?.market, 'cuba');
+const cubaNudge = buildPaylinkNudgeDraft({ customerName: 'Hector Garcia', lastAssistantContent: cubaLinkMsg, language: 'es', link: 'https://www.oiikon.com/cuba/waaree-elite-590w', market: 'cuba' });
+check('Cuba nudge: says Visa o Mastercard', /Visa o Mastercard/.test(cubaNudge), true);
+check('Cuba nudge: no PayPal, Affirm or "link de pago"', /paypal|affirm|link de pago|oiikon\.com\/product/i.test(cubaNudge), false);
+check('Cuba nudge: ends with the Cuba link', cubaNudge.endsWith('\n\nhttps://www.oiikon.com/cuba/waaree-elite-590w'), true);
+check('Cuba nudge: counted as a follow-up', hasPriorFollowup([{ content: cubaNudge }]), true);
+check('Cuba nudge EN: counted as a follow-up', hasPriorFollowup([{ content: buildPaylinkNudgeDraft({ customerName: null, lastAssistantContent: cubaLinkMsg, language: 'en', market: 'cuba' }) }]), true);
+const usaNudge = buildPaylinkNudgeDraft({ customerName: 'Pablo', lastAssistantContent: quote, language: 'es', link: okAfterQuote?.link, market: 'usa' });
+check('USA nudge: no Cuba link or wording', /oiikon\.com\/cuba|Tienda Cuba/i.test(usaNudge), false);
 const again = buildPaylinkNudgeDraft({ customerName: 'Pablo', lastAssistantContent: quote, language: 'es', link: 'https://oiikon.com/product/pecron-e3600lfp' });
 check('nudge: link on its own last line', again.endsWith('\n\nhttps://oiikon.com/product/pecron-e3600lfp'), true);
 check('nudge: counted as a follow-up (never sent twice)', hasPriorFollowup([{ content: again }]), true);

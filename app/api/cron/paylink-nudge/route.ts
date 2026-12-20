@@ -12,6 +12,7 @@ import {
 } from '@/lib/followup';
 import { detectLanguage } from '@/lib/language';
 import { isInQuietHours, timezoneFromPhone } from '@/lib/timezone';
+import { isCubaAdSource } from '@/lib/cuba-store';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -96,6 +97,7 @@ interface CandidateRow {
   phone_number: string;
   customer_name: string | null;
   updated_at: string;
+  ad_source?: string | null;
 }
 
 interface MessageRow {
@@ -127,7 +129,7 @@ export async function GET(req: NextRequest) {
   // ── Candidate conversations: last activity 2-6h ago, eligible ──
   const { data: convRows, error: convErr } = await supabase
     .from('conversations')
-    .select('id, phone_number, customer_name, updated_at')
+    .select('id, phone_number, customer_name, updated_at, ad_source')
     .eq('channel', 'whatsapp')
     .eq('is_test', false)
     .eq('opted_out', false)
@@ -151,12 +153,16 @@ export async function GET(req: NextRequest) {
   const ordersSince = new Date(now - 26 * 60 * 60 * 1000).toISOString();
   const { data: orderRows } = await supabase
     .from('orders')
-    .select('customer_phone, created_at')
-    .gte('created_at', ordersSince)
-    .not('customer_phone', 'is', null);
+    .select('customer_phone, sender_phone, is_ship_to_cuba, is_test, created_at')
+    .gte('created_at', ordersSince);
+  type OrderRow = { customer_phone: string | null; sender_phone: string | null; is_ship_to_cuba: boolean | null; is_test: boolean | null; created_at: string };
+  const orders = (orderRows ?? []) as OrderRow[];
+  // A Tienda Cuba order keeps the RECIPIENT's phone in customer_phone and the
+  // buyer's in sender_phone (optional), so both count (owner 2026-12-20).
   const paidPhoneKeys = new Set(
-    (orderRows ?? []).map((o) => phoneKey((o as { customer_phone: string }).customer_phone)).filter(Boolean)
+    orders.flatMap((o) => [phoneKey(o.customer_phone), phoneKey(o.sender_phone)]).filter(Boolean)
   );
+  const cubaOrders = orders.filter((o) => o.is_ship_to_cuba && !o.is_test);
 
   const sent: Array<Record<string, unknown>> = [];
   const skipped: Array<Record<string, unknown>> = [];
@@ -195,7 +201,7 @@ export async function GET(req: NextRequest) {
     }
     // The customer said yes (or asked how to pay) with a buy link in hand, or
     // Sol's last message is the checkout link itself. A plain quote is not it.
-    const intent = findCheckoutIntent(msgs);
+    const intent = findCheckoutIntent(msgs, { cubaChat: isCubaAdSource([c.ad_source]) });
     if (!intent) {
       skipped.push({ conversation_id: c.id, reason: 'no_checkout_intent' });
       continue;
@@ -205,6 +211,20 @@ export async function GET(req: NextRequest) {
     if (!lastUser) {
       skipped.push({ conversation_id: c.id, reason: 'no_user_messages' });
       continue;
+    }
+    // Tienda Cuba: the buyer's phone is optional at checkout, so a paid order
+    // may not carry this WhatsApp number. If any Cuba order came in after the
+    // customer's last message and it isn't clearly someone else's (a different
+    // buyer phone), assume it may be theirs: never nudge someone who just paid.
+    if (intent.market === 'cuba') {
+      const mine = phoneKey(c.phone_number);
+      const maybeTheirs = cubaOrders.some(
+        (o) => Date.parse(o.created_at) >= Date.parse(lastUser.created_at) && (!phoneKey(o.sender_phone) || phoneKey(o.sender_phone) === mine)
+      );
+      if (maybeTheirs) {
+        skipped.push({ conversation_id: c.id, reason: 'cuba_order_since_yes' });
+        continue;
+      }
     }
     const userAgeH = (now - Date.parse(lastUser.created_at)) / (60 * 60 * 1000);
     if (userAgeH > POLICY_WINDOW_HOURS) {
@@ -252,10 +272,11 @@ export async function GET(req: NextRequest) {
       lastAssistantContent: intent.linkMessage,
       language,
       link: intent.link,
+      market: intent.market,
     });
 
     if (dryRun) {
-      sent.push({ conversation_id: c.id, phone: c.phone_number, name: c.customer_name, language, why: intent.why, preview: draft });
+      sent.push({ conversation_id: c.id, phone: c.phone_number, name: c.customer_name, language, why: intent.why, market: intent.market, preview: draft });
       continue;
     }
 

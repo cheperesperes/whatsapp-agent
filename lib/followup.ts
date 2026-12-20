@@ -35,6 +35,8 @@ export interface PaylinkNudgeInput {
   language: NudgeLanguage;
   /** Store link to send again, on its own line. */
   link?: string | null;
+  /** 'cuba' = Tienda Cuba wording (Visa/Mastercard on oiikon.com/cuba). */
+  market?: BuyMarket;
 }
 
 /**
@@ -188,8 +190,18 @@ const CHECKOUT_LEADIN_RE = /💳\s*(Pago seguro|Secure checkout)|👉\s*Secure c
 export const ACCEPT_RE =
   /^\s*(?:(?:ok(?:ay|ey)?|oki|va|vale|dale|listo|perfecto|de acuerdo|est[aá] bien|bueno|s[ií]+|claro|por favor|yes|yep|yeah|sure|please|great|perfect|sounds good|👍|👌)[\s,.!¡]*)+$|(?:m[aá]nda(?:me|melo)?|env[ií]a(?:me|melo)?|p[aá]sa(?:me|melo)?|send(?: me)?)\b.{0,25}\blink\b|\b(?:c[oó]mo (?:ser[ií]a|es|hago|se hace|puedo hacer) (?:el |la )?(?:pago|compra|pedido)|c[oó]mo (?:pago|compro|lo compro|lo pago)|how (?:do|can) i (?:pay|buy|order))\b|\b(?:lo quiero|la quiero|los quiero|quiero comprar(?:lo|la)?|quiero pagar|te hago el pedido|hago el pedido|voy a comprar(?:lo|la)?|i(?:'ll| will) take it|i want to buy|i want it)\b/i;
 
+export type BuyMarket = 'usa' | 'cuba';
+
+const CUBA_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/cuba(?:\/[^\s)]*)?/i;
+const USA_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/(?:en\/)?product\/[^\s)]+/i;
+const trimUrl = (u: string) => u.replace(/[.,;:!?]+$/, '');
+
 export interface CheckoutIntent {
-  /** Store link to send again (never a PayPal token: those expire). */
+  /** Which store the customer is buying from: decided by the newest buy link
+   * Sol sent (Tienda Cuba link = 'cuba'; product page or PayPal = 'usa'). */
+  market: BuyMarket;
+  /** Store link of THAT market to send again (never a PayPal token: those
+   * expire; never a link of the other store). */
   link: string | null;
   /** Sol's message that carried the link (for the product model). */
   linkMessage: string;
@@ -206,22 +218,34 @@ export interface CheckoutIntent {
  *    message (sent only on a buy signal) or a PayPal link.
  * A plain quote with a product link and no yes from the customer is NOT a
  * checkout intent: that is the quote nudge's case.
+ *
+ * USA vs Cuba (owner 2026-12-20: "make sure we have built in the correct
+ * payment link with the USA vs Cuba"): the two stores have different links,
+ * prices and payment. The market is the one of the NEWEST buy link, and only
+ * a link of that market is sent again. `cubaChat` (the chat came from a Cuba
+ * ad) with a U.S. link as the newest one is a mismatch: no intent, no nudge.
  */
 export function findCheckoutIntent(
-  msgs: Array<{ role: string; content: string }>
+  msgs: Array<{ role: string; content: string }>,
+  opts: { cubaChat?: boolean } = {}
 ): CheckoutIntent | null {
   const assistant = msgs.filter((m) => m.role === 'assistant');
   const withLink = assistant.find((m) => BUY_LINK_RE.test(m.content));
   if (!withLink) return null;
-  const url = (withLink.content.match(BUY_LINK_RE)?.[0] ?? '').replace(/[.,;:!?]+$/, '');
-  const link = /oiikon\.com/i.test(url) ? url : null;
+  // A message can carry both kinds only by mistake; Cuba wins so a U.S. link
+  // is never sent into a Cuba purchase.
+  const cubaUrl = withLink.content.match(CUBA_LINK_RE)?.[0];
+  const usaUrl = withLink.content.match(USA_LINK_RE)?.[0];
+  const market: BuyMarket = cubaUrl ? 'cuba' : 'usa';
+  if (opts.cubaChat && market === 'usa') return null;
+  const link = market === 'cuba' ? trimUrl(cubaUrl!) : usaUrl ? trimUrl(usaUrl) : null;
   const newest = assistant[0];
-  if (newest && BUY_LINK_RE.test(newest.content) && (PAYLINK_SENT_RE.test(newest.content) || CHECKOUT_LEADIN_RE.test(newest.content))) {
-    return { link, linkMessage: newest.content, why: 'checkout_link_last' };
+  if (newest === withLink && (PAYLINK_SENT_RE.test(newest.content) || CHECKOUT_LEADIN_RE.test(newest.content))) {
+    return { market, link, linkMessage: newest.content, why: 'checkout_link_last' };
   }
   const lastUser = msgs.find((m) => m.role === 'user');
   if (lastUser && ACCEPT_RE.test(lastUser.content.trim())) {
-    return { link, linkMessage: withLink.content, why: 'accepted' };
+    return { market, link, linkMessage: withLink.content, why: 'accepted' };
   }
   return null;
 }
@@ -244,6 +268,17 @@ function buildPaylinkNudgeText(input: PaylinkNudgeInput): string {
   const { customerName, lastAssistantContent, language } = input;
   const model = extractProductModel(lastAssistantContent);
   const first = formatFirstName(customerName);
+
+  // Tienda Cuba: its own payment (card on oiikon.com/cuba), never "link de
+  // pago", PayPal or Affirm. Spanish unless the customer writes in English.
+  if (input.market === 'cuba') {
+    if (language === 'en') {
+      const g = first ? `Hi ${first}, ` : 'Hi, ';
+      return `${g}any questions about your checkout for your order to Cuba? You pay with Visa or Mastercard on the Cuba store page — I'm here if anything came up or you'd like help finishing it. 😊`;
+    }
+    const g = first ? `Hola ${first}, ` : 'Hola, ';
+    return `${g}¿alguna duda con el pago de su pedido para Cuba? Se paga con Visa o Mastercard en la página de la Tienda Cuba — aquí estoy si surgió algo o si quiere que le ayude a completarlo. 😊`;
+  }
 
   if (language === 'en') {
     const g = first ? `Hi ${first}, ` : 'Hi, ';
