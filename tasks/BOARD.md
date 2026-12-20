@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol says the solar cable comes in the PECRON box** (owner 2026-12-20: "the adapters are in the actual box"). Sol told Cuba customers the cable to the station was not included; the site now says it comes with the station and that a far-away panel needs an MC4 extension. (PR pending owner OK)
+- [ ] **Sol understands "ecoflow" as the everyday word for a power station** (owner 2026-12-20: Cubans call any power station an "ecoflow"). Sol answers with the PECRON stations, says once that ours are PECRON, never implies we sell EcoFlow, and asks for the model before a panel answer. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-20 — **Sol says the solar cable comes in the PECRON box** (owner 2026-12-20: "the adapters are in the actual box"). The Cuba pages and Sol now say the station brings the MC4 solar cable; a far-away panel needs an MC4 extension, not included. (#410)
 - 2026-12-20 — **Sol only offers panels that are on sale** (owner 2026-12-20: "yes"). Sol offered PECRON 100/200/300 W panels the store had switched off. Retired products (hidden + out of stock or discontinued) no longer reach Sol, and the prompt lists no panel or kit models. (#409)
 - 2026-12-20 — **Sol: no automated follow-up on top of a person's message** (2026-12-20: the owner approved replies to four customers from the dashboard; the automated follow-ups would have written to them again the same day). (#408)
 - 2026-12-20 — **Sol: one short question in the first reply, link with the buy intent, panel compatibility in plain words** (owner 2026-12-20: "yes" to both rule changes; "what about a question about if a panel is compatible with a power station, EcoFlow for example… we have to assume low knowledge on the client's part"). (#407)
