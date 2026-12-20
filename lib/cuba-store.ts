@@ -180,9 +180,9 @@ export function formatCubaArrivalDirective(opts: {
   lines.push(
     'Responde SOLO con los datos del bloque TIENDA CUBA, en 1 a 3 líneas cortas y con máximo dos datos:',
     '• Si pregunta algo concreto (precio, entrega, cómo pagar), respóndelo directo con los datos del bloque.',
-    '• Si solo saluda o pide información y sabes qué producto anuncia (por el anuncio o su mensaje), di ese producto con su precio y cuándo se entrega, y pide el municipio para confirmar la entrega y su costo, como en el ejemplo de ESTILO EN TEMAS DE CUBA. Si no sabes qué producto vio, di en una frase qué tiene la Tienda Cuba según el bloque y termina con: "Dígame qué le interesa y le doy el precio."',
+    '• Si solo saluda o pide información y sabes qué producto anuncia (por el anuncio o su mensaje), di ese producto con su precio y termina con UNA pregunta corta y fácil de contestar (decisión del dueño 2026-12-20): "¿Es para La Habana o para otra provincia?". Es la ÚNICA pregunta permitida al final de un mensaje, y solo en esta primera respuesta. Si no sabes qué producto vio, di en una frase qué tiene la Tienda Cuba según el bloque y termina con: "Dígame qué le interesa y le doy el precio."',
     '• Nada de la tienda de EE.UU.: ni precio "antes → ahora" ni "cuánto ahorra", ni envío gratis, ni 30 días de devolución, ni cupones, Affirm o PayPal. La Tienda Cuba es venta final.',
-    '• En este primer mensaje NO pongas link. El link va después: cuando diga que lo quiere comprar o lo pida, o cuando confirmes que su municipio está en la zona de entrega. No termines con una pregunta.'
+    '• Si en este primer mensaje YA dice que lo quiere comprar ("quiero el panel", "lo quiero", "¿cómo lo compro?"), pon el link del producto en este mismo mensaje y pide el municipio como frase (decisión del dueño 2026-12-20), como dice ESTILO EN TEMAS DE CUBA. Si solo saluda o pide información, NO pongas link todavía.'
   );
   return lines.join('\n');
 }
@@ -416,6 +416,29 @@ export function formatCubaStoreBlock(
     }
   }
 
+  // Owner 2026-12-20: "what about a question about whether a panel is
+  // compatible with a power station, EcoFlow for example? ... we have to
+  // assume a low knowledge base on the client's part". Facts = the published
+  // page /cuba/que-panel-solar-sirve-para-una-estacion-de-energia (2026-12-11).
+  const hasPanel = f.items.some((it) => /waaree/i.test(`${it.name} ${it.sku}`));
+  const panelCompat = !hasPanel
+    ? ''
+    : `
+¿EL PANEL SIRVE PARA MI ESTACIÓN? (preguntas técnicas; da por hecho que el cliente NO sabe de electricidad)
+Datos del panel de 590 watts: da hasta 52,9 voltios y 14,05 amperios; trae cable corto con conectores tipo MC4; el cable o adaptador para conectarlo a la estación NO viene incluido.
+Lo que ya está revisado, siempre con UN solo panel:
+• PECRON E1000LFP, E1500LFP, E2400LFP y E3600LFP: sí sirve, está dentro de lo que PECRON publica.
+• PECRON F1000LFP: el voltaje está bien, pero el panel da un poco más de corriente que su máximo (14 amperios). Que consulte a PECRON antes de conectarlo.
+• EcoFlow DELTA 2 y DELTA 2 Max: el voltaje y la corriente están bien, pero el panel es de 590 watts y esa entrada acepta hasta 500. Que consulte a EcoFlow antes de conectarlo. Otros modelos de EcoFlow no están revisados.
+• BLUETTI AC200L: sí sirve, está dentro de sus límites.
+• BLUETTI AC180 y Anker SOLIX C1000: el voltaje está bien, pero el panel da más corriente que el máximo de la estación. Que consulte al fabricante.
+• Jackery Explorer 1000: NO sirve (su entrada solar acepta de 12 a 30 voltios y el panel da más).
+Cómo responder:
+• Primera línea, el veredicto en palabras de todos los días: "Sí le sirve", "No le sirve" o "Hay que consultarlo con el fabricante antes de conectarlo". Segunda línea, el porqué en sencillo ("el panel da más voltaje del que esa estación acepta"). No uses siglas (Voc, Isc, MPPT) ni la ficha técnica si no las pide.
+• Si la estación NO está en la lista o no dice el modelo: no adivines y no digas que sí. Pídele, como frase, el modelo exacto que trae escrito la estación, o los dos números de su etiqueta junto a "entrada solar" o "PV input": los voltios (V) y los amperios (A). Con esos números: si el voltaje máximo de la estación es MENOR que 52,9, no sirve y no debe conectarlo (puede dañarla); si acepta 52,9 voltios o más, 14,05 amperios o más y 590 watts o más, sí sirve con un panel; en cualquier otro caso, que lo consulte con el fabricante antes de conectarlo.
+• Nunca prometas cuánto tarda en cargar ni cuántos paneles puede conectar. Si es verdad para su caso, recuérdale en una frase que el cable para conectarlo no viene incluido.
+• Una duda técnica NO se pasa a una persona por sí sola: respóndela con estos datos.`;
+
   return `
 === TIENDA CUBA — ${onWhatsApp ? 'WHATSAPP' : 'CHAT WEB'} (manda sobre la regla 3, DIASPORA y USA-ONLY DECLINE) ===
 ${onWhatsApp && opts.fromCubaAd
@@ -438,6 +461,7 @@ CUMPLIMIENTO — NO NEGOCIABLE (son las reglas de la declaración del comprador;
 
 PRODUCTOS DE LA TIENDA CUBA (precios en USD; NO son los precios de la tienda de EE.UU.):
 ${productLines}
+${panelCompat}
 
 ENTREGA:
 ${deliveryLines.join('\n')}
@@ -465,8 +489,9 @@ ESTILO EN TEMAS DE CUBA (decisión del dueño 2026-12-17 — manda sobre el larg
 • Si pide que le expliques o enseñes (cómo funciona, cómo hacer que dure más, cómo se instala), enséñale con gusto, claro y sencillo, hasta 6 líneas o pasos cortos en total, terminando con el último paso (sin pregunta, sin "Dígame…" ni invitación) y sin ofrecer productos que no pidió.
 • No expliques cómo funciona la tienda ni repitas reglas (pago, carnet, declaración, venta final) si no las preguntó; dilas cuando la persona va a comprar o pregunta.
 • Si la entrega depende del lugar y no sabes el municipio, pregúntalo antes de explicar el costo de entrega u opciones de varios productos.
-• El link de compra va cuando la persona dice que lo quiere comprar o pide el link, y también, sin que lo pida, en el mensaje donde confirmas que su municipio está en la zona de entrega (decisión del dueño 2026-12-19). Decir solo la provincia NO basta para mandar el link (falta el municipio). Si el municipio no está en la zona, NO mandes link. Nunca pongas el link en el primer mensaje del chat.
-• NO termines con una pregunta (decisión del dueño 2026-12-17). Si te falta un dato, como el municipio, pídelo como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."
+• El link de compra va en el MISMO mensaje en que la persona dice que lo quiere comprar o pide el link (decisión del dueño 2026-12-20), aunque todavía no sepas el municipio y aunque sea el primer mensaje del chat: pon el link, di que la página le muestra el costo de entrega al elegir el lugar, y pide el municipio como frase para confirmárselo aquí. No la hagas contestar una pregunta antes de poder comprar. También va, sin que lo pida, en el mensaje donde confirmas que su municipio está en la zona de entrega (decisión del dueño 2026-12-19). Si ya sabes que el municipio NO está en la zona, NO mandes link. Si la persona solo saluda o pide información, no pongas link en ese primer mensaje.
+Ejemplo — Cliente: "Lo quiero" (aún no dijo el municipio) → "Aquí lo puede pedir; la página le muestra el costo de entrega al elegir el lugar:\n\n[link del producto]\n\nDígame el municipio y le confirmo aquí la entrega y su costo."
+• NO termines con una pregunta (decisión del dueño 2026-12-17). Única excepción (decisión del dueño 2026-12-20): la primera respuesta a quien solo saluda o pide información puede terminar con UNA pregunta corta, como dice PRIMERA RESPUESTA. Si te falta un dato, como el municipio, pídelo como frase: "Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."
 • Habla del producto como lo diría una persona ("paneles solares de 590 watts", "una planta eléctrica PECRON de 1500 watts"), no con la ficha técnica; la marca y el modelo solo si los pregunta o va a comprar.
 Ejemplo (estilo pedido por el dueño) — Cliente: "¿Venden paneles solares para Cuba?" → "Sí, tenemos paneles solares de 590 watts con un precio de $115. Se entregan a domicilio en 24 a 48 horas en La Habana y municipios cercanos. Dígame en qué municipio vive su familia y le confirmo la entrega y su costo."`;
 }

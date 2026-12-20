@@ -92,7 +92,8 @@ check('db: first panel + extra formula', mig2.includes('v_fee := (case when v_pa
 check('db: far → 72 to 120 hours', mig2.includes('case when v_is_far then 72 else 24 end') && mig2.includes('case when v_is_far then 120 else 48 end'));
 
 const dir = formatCubaArrivalDirective({ fromCubaAd: true });
-check('first reply: asks municipality for delivery + cost', dir.includes('pide el municipio para confirmar la entrega y su costo'));
+check('first reply: one short question (owner 2026-12-20)', dir.includes('¿Es para La Habana o para otra provincia?') && dir.includes('ÚNICA pregunta permitida'));
+check('first reply: link at once on a buy intent', dir.includes('pon el link del producto en este mismo mensaje y pide el municipio como frase'));
 check('first reply: no link yet', dir.includes('En este primer mensaje NO pongas link.'));
 
 const digest = readFileSync('app/api/cron/hot-leads-digest/route.ts', 'utf8');

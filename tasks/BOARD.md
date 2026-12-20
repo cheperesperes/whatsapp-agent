@@ -22,6 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
+- [ ] **Sol: one short question in the first reply, link with the buy intent, panel compatibility in plain words** (owner 2026-12-20: "yes" to both rule changes; "what about a question about if a panel is compatible with a power station, EcoFlow for example… we have to assume low knowledge on the client's part"). (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 

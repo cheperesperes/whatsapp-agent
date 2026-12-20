@@ -196,7 +196,10 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
     check('Cuba: province alone is not enough for the link', wb.includes('Decir solo la provincia NO basta para mandar el link'));
     check('Cuba: link with a confirmed in-area municipality (owner 2026-12-19)', wb.includes('en el mensaje donde confirmas que su municipio está en la zona de entrega'));
     check('Cuba: no link outside the area', wb.includes('Si el municipio no está en la zona, NO mandes link.'));
-    check('Cuba: never a link in the first message', wb.includes('Nunca pongas el link en el primer mensaje del chat.'));
+    check('Cuba: link in the same message as the buy intent (owner 2026-12-20)', wb.includes('El link de compra va en el MISMO mensaje en que la persona dice que lo quiere comprar o pide el link'));
+    check('Cuba: panel compatibility guide for non-technical customers (owner 2026-12-20)', wb.includes('¿EL PANEL SIRVE PARA MI ESTACIÓN?') && wb.includes('EcoFlow DELTA 2 y DELTA 2 Max') && wb.includes('no adivines y no digas que sí'));
+    check('Cuba: no link for a plain greeting', wb.includes('Si la persona solo saluda o pide información, no pongas link en ese primer mensaje.'));
+    check('Cuba: no link when the municipality is outside the area', wb.includes('Si ya sabes que el municipio NO está en la zona, NO mandes link.'));
   }
 }
 
