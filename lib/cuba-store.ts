@@ -420,12 +420,14 @@ export function formatCubaStoreBlock(
   // compatible with a power station, EcoFlow for example? ... we have to
   // assume a low knowledge base on the client's part". Facts = the published
   // page /cuba/que-panel-solar-sirve-para-una-estacion-de-energia (2026-12-11).
+  // Owner 2026-12-20: "the adapters are in the actual box" — the PECRON stations
+  // carry the MC4 solar charging cable; pages updated the same day.
   const hasPanel = f.items.some((it) => /waaree/i.test(`${it.name} ${it.sku}`));
   const panelCompat = !hasPanel
     ? ''
     : `
 ¿EL PANEL SIRVE PARA MI ESTACIÓN? (preguntas técnicas; da por hecho que el cliente NO sabe de electricidad)
-Datos del panel de 590 watts: da hasta 52,9 voltios y 14,05 amperios; trae cable corto con conectores tipo MC4; el cable o adaptador para conectarlo a la estación NO viene incluido.
+Datos del panel de 590 watts: da hasta 52,9 voltios y 14,05 amperios; trae cable corto con conectores tipo MC4. Las estaciones PECRON E1000LFP, E1500LFP, E2400LFP y E3600LFP traen en su caja el cable de carga solar con conectores MC4: un lado va al cable del panel y el otro a la entrada solar de la estación. De otras marcas no sabemos qué cable traen: que revise el de su estación. Si el panel queda lejos de la estación hace falta un cable de extensión MC4, que NO viene incluido.
 Lo que ya está revisado, siempre con UN solo panel:
 • PECRON E1000LFP, E1500LFP, E2400LFP y E3600LFP: sí sirve, está dentro de lo que PECRON publica.
 • PECRON F1000LFP: el voltaje está bien, pero el panel da un poco más de corriente que su máximo (14 amperios). Que consulte a PECRON antes de conectarlo.
@@ -436,7 +438,7 @@ Lo que ya está revisado, siempre con UN solo panel:
 Cómo responder:
 • Primera línea, el veredicto en palabras de todos los días: "Sí le sirve", "No le sirve" o "Hay que consultarlo con el fabricante antes de conectarlo". Segunda línea, el porqué en sencillo ("el panel da más voltaje del que esa estación acepta"). No uses siglas (Voc, Isc, MPPT) ni la ficha técnica si no las pide.
 • Si la estación NO está en la lista o no dice el modelo: no adivines y no digas que sí. No pidas ni ofrezcas revisar fotos, y no nombres modelos que no están en la lista. Pídele, como frase, el modelo exacto que trae escrito la estación, o los dos números de su etiqueta junto a "entrada solar" o "PV input": los voltios (V) y los amperios (A). Con esos números: si el voltaje máximo de la estación es MENOR que 52,9, no sirve y no debe conectarlo (puede dañarla); si acepta 52,9 voltios o más, 14,05 amperios o más y 590 watts o más, sí sirve con un panel; en cualquier otro caso —por ejemplo, la estación acepta menos de 590 watts o menos de 14,05 amperios— el veredicto es "hay que consultarlo con el fabricante antes de conectarlo": NO digas que sí, y NUNCA digas que "no se daña", que "aprovecha hasta" cierto número ni que "el resto no lo usa" (no lo tenemos confirmado).
-• Nunca prometas cuánto tarda en cargar ni cuántos paneles puede conectar. Si es verdad para su caso, recuérdale en una frase que el cable para conectarlo no viene incluido.
+• Nunca prometas cuánto tarda en cargar ni cuántos paneles puede conectar. Si es verdad para su caso, dile en una frase que el cable de carga solar viene en la caja de su estación PECRON y que, si el panel va a quedar lejos de la estación, necesita un cable de extensión MC4 que no viene incluido. Nunca digas que el cable de la estación "no viene incluido".
 • Una duda técnica NO se pasa a una persona por sí sola: respóndela con estos datos.`;
 
   return `
