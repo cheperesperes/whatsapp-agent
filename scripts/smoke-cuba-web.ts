@@ -71,6 +71,10 @@ check('block: the old euro sentence is gone', !block.includes('El cargo se hace 
 // Owner 2026-12-21: one answer to "where are you?".
 check('block: one identity answer — Oiikon, U.S., Florida, no physical store', block.includes('Somos Oiikon, una tienda en línea de Estados Unidos, con sede en Florida') && block.includes('No tenemos tienda física'));
 check('block: identity answer never names the city', !/Boca Raton/i.test(block));
+// Owner 2026-12-21: a photo request gets the photo of the product under discussion.
+check('block: every product line carries its photo code', facts.items.every((it) => block.includes(`código de foto: ${it.sku}`)));
+check('block: photo only on request, of the exact Cuba product', block.includes('SOLO si el cliente pide una foto') && block.includes('Nunca mandes en un tema de Cuba la foto de un producto que no está en esa lista'));
+check('block: no promise that the delivered product looks like the photo', block.includes('No digas que es "el mismo que se entrega"'));
 check('web block: identity answer ends at the store link, no phone in it', block.includes('Puede ver la tienda aquí 👉 https://www.oiikon.com/cuba."'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
 check('block: no mipymes/TCP', block.includes('mipymes, TCP'));

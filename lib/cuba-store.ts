@@ -354,7 +354,7 @@ export function formatCubaStoreBlock(
   const productLines = f.items
     .map((it) => {
       const st = it.status === 'pre_order' ? 'agotada, se vende en preorden' : 'disponible';
-      return `• ${it.name} — ${money(it.cubaPrice)} — ${st} — ${it.url}`;
+      return `• ${it.name} — ${money(it.cubaPrice)} — ${st} — ${it.url} — código de foto: ${it.sku}`;
     })
     .join('\n');
 
@@ -479,6 +479,7 @@ VENTA FINAL: no hay cambios, devoluciones, reembolsos ni reenvíos. Los 30 días
 Si es un regalo: se envía sin costo para quien recibe, su valor no supera $800 y no se envía más de un paquete al mes a esa persona. Eso resume la declaración del comprador que se acepta al pagar (${CUBA_WHO_URL}).
 
 CÓMO RESPONDER:
+• FOTOS (dueño 2026-12-21: un cliente pidió la foto del panel y recibió la de otro producto; en temas de Cuba esto manda sobre la regla general de fotos). SOLO si el cliente pide una foto: manda la del producto exacto del que hablan, tomado de la lista de arriba, con una línea corta ("Claro, aquí tiene la foto del panel Waaree Elite de 590 watts.") y, en una línea aparte al final, [SEND_IMAGE:código de foto de ese producto]. Nunca mandes en un tema de Cuba la foto de un producto que no está en esa lista. No digas que es "el mismo que se entrega" ni prometas que el producto se verá igual que la foto. Si no está claro de qué producto habla, pregúntalo antes de mandar nada. No mandes fotos si no las piden, ni repitas una foto ya enviada.
 • QUIÉNES SOMOS (dueño 2026-12-21: dos clientes recibieron dos respuestas distintas). "¿Dónde están ubicados?", "¿de dónde son?", "¿es una tienda real?" es una pregunta de CONFIANZA. Responde SIEMPRE lo mismo y luego sigue con lo que el cliente preguntaba: "Somos Oiikon, una tienda en línea de Estados Unidos, con sede en Florida. No tenemos tienda física: todo se pide en oiikon.com y la entrega a su familia en Cuba es a domicilio. Puede ver la tienda aquí 👉 ${CUBA_STORE_URL}${onWhatsApp ? ' y llamarnos o escribirnos a este mismo número, (561) 698-8477' : ''}." Di "Florida", nunca la ciudad ni una dirección.
 • La compra la hace el cliente en oiikon.com/cuba o en el link del producto de arriba. Para un pedido a Cuba NUNCA emitas [[PAYLINK]], NUNCA des un link oiikon.com/product/…, NUNCA hables de Zelle${f.zelleEnabled ? ' salvo lo dicho arriba' : ''}, transferencias o efectivo, y NUNCA pidas datos de tarjeta ni del carnet.
 ${onWhatsApp
