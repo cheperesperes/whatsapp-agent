@@ -68,6 +68,10 @@ check('block: payment leads with the dollar total', block.includes('PAGO: el pre
 check('block: Sol does not bring up euros or TropiPay itself', block.includes('NO menciones por tu cuenta euros, TropiPay ni comisiones del banco'));
 check('block: asked directly, Sol tells the truth about euros', block.includes('el pago se procesa en euros por el equivalente al cambio del día') && block.includes('Nunca niegues ni esquives'));
 check('block: the old euro sentence is gone', !block.includes('El cargo se hace en euros'));
+// Owner 2026-12-21: one answer to "where are you?".
+check('block: one identity answer — Oiikon, U.S., Florida, no physical store', block.includes('Somos Oiikon, una tienda en línea de Estados Unidos, con sede en Florida') && block.includes('No tenemos tienda física'));
+check('block: identity answer never names the city', !/Boca Raton/i.test(block));
+check('web block: identity answer ends at the store link, no phone in it', block.includes('Puede ver la tienda aquí 👉 https://www.oiikon.com/cuba."'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
 check('block: no mipymes/TCP', block.includes('mipymes, TCP'));
 check('block: WhatsApp only in a hand-off (owner 2026-12-17)', block.includes('No menciones WhatsApp ni teléfonos en temas de Cuba, SALVO al pasar a una persona'));
@@ -206,8 +210,6 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   }
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
 
 // ── WhatsApp (owner decision 2026-12-17): same rules, hand-off allowed ──
 {
@@ -219,5 +221,11 @@ process.exit(fail ? 1 : 0);
   check('WA block keeps business/resale decline', wa.includes('No vendemos a negocios') && wa.includes('NO se pasa a un especialista'));
   check('WA block has no "NO emitas [HANDOFF]"', !wa.includes('NO emitas [HANDOFF]'));
   check('WA block keeps TropiPay-only payment', wa.includes('TropiPay') && wa.includes('NUNCA emitas [[PAYLINK]]'));
-  check('web block unchanged: no hand-off', block.includes('NO emitas [HANDOFF]') && block.includes('CHAT WEB'));
+  check('WA block: identity answer adds this same number', wa.includes('y llamarnos o escribirnos a este mismo número, (561) 698-8477."'));
+  // The web chat also hands off to a person since the owner decision of 2026-12-17;
+  // this check sat after process.exit and never ran, so it kept the old expectation.
+  check('web block titled CHAT WEB, hand-off to a person allowed', block.includes('CHAT WEB') && block.includes('[HANDOFF: Tienda Cuba — motivo]'));
 }
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
