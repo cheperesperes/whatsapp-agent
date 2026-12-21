@@ -82,7 +82,82 @@ export interface CandidateLearning {
   conversation_id?: string;
 }
 
+// ------------------------------------------------------------
+// What customers ask (owner 2026-12-21). The types come from reading every
+// December 2026 customer message.
+// ------------------------------------------------------------
+export const QUESTION_TYPES = {
+  entrega_zona: '¿Llega a mi lugar en Cuba?',
+  entrega_fuera_cuba: '¿Entregan en EE.UU. o en otro país?',
+  costo_entrega: '¿Cuánto cuesta la entrega?',
+  tiempo_entrega: '¿Cuánto tarda?',
+  recogida: '¿Se puede recoger?',
+  precio: '¿Cuánto cuesta el producto?',
+  como_comprar: '¿Cómo lo compro?',
+  como_pagar: '¿Cómo o cuándo se paga?',
+  ubicacion_confianza: '¿Dónde están? ¿Es una tienda real?',
+  compatibilidad: '¿Me sirve con mi equipo?',
+  capacidad: '¿Qué enciende? ¿Cuál necesito?',
+  caracteristicas: 'Watts, peso, medidas, marca',
+  otro_producto: '¿Tienen otro producto?',
+  fotos: 'Pide una foto',
+  garantia_devolucion: 'Garantía o devolución',
+  estado_pedido: '¿Dónde está mi pedido?',
+  llamada_persona: 'Quiere una llamada o una persona',
+  otra: 'Otra',
+} as const;
+export type QuestionType = keyof typeof QUESTION_TYPES;
+export type Answered = 'si' | 'a_medias' | 'no';
+export interface CustomerQuestion {
+  type: QuestionType;
+  customer_said: string;
+  answered: Answered;
+}
+
+export interface QuestionSummary {
+  type: QuestionType;
+  label: string;
+  chats: number;
+  not_answered: number;
+  example: string;
+}
+
+/** Chats per question type. A chat reviewed on two days counts once, with its
+ * newest review. Pass the rows newest first. */
+export function summarizeQuestions(
+  rows: Array<{ conversation_id: string; questions: CustomerQuestion[] | null }>
+): QuestionSummary[] {
+  const byType = new Map<QuestionType, Map<string, CustomerQuestion>>();
+  for (const row of rows) {
+    const inThisReview = new Map<QuestionType, CustomerQuestion>();
+    for (const q of row.questions ?? []) {
+      if (!(q.type in QUESTION_TYPES)) continue;
+      const prev = inThisReview.get(q.type);
+      if (!prev || (prev.answered === 'si' && q.answered !== 'si')) inThisReview.set(q.type, q);
+    }
+    for (const [type, q] of inThisReview) {
+      const chats = byType.get(type) ?? new Map<string, CustomerQuestion>();
+      if (!chats.has(row.conversation_id)) chats.set(row.conversation_id, q);
+      byType.set(type, chats);
+    }
+  }
+  return [...byType.entries()]
+    .map(([type, chats]) => {
+      const all = [...chats.values()];
+      const missed = all.filter((q) => q.answered !== 'si');
+      return {
+        type,
+        label: QUESTION_TYPES[type],
+        chats: all.length,
+        not_answered: missed.length,
+        example: (missed[0] ?? all[0]).customer_said,
+      };
+    })
+    .sort((a, b) => b.chats - a.chats || b.not_answered - a.not_answered);
+}
+
 export interface InteractionReview {
+  questions: CustomerQuestion[];
   overall_score: number;
   scores: Record<ReviewDimensionId, number>;
   customer_sentiment: 'contento' | 'neutral' | 'frustrado';
@@ -338,6 +413,9 @@ Además:
 - "missed_opportunity": 1 oración con algo que el cliente PIDIÓ o NECESITABA y Sol no resolvió (un dato, el link cuando quiso comprar, una persona), o null. NO cuentes como oportunidad perdida no haber ofrecido algo que el cliente no pidió.
 - "candidate_learnings": 0-2 aprendizajes GENERALIZABLES para mejorar a Sol en TODAS las conversaciones futuras. Cada uno: { "directive": instrucción imperativa en español, máx 200 caracteres, que NO repita ni contradiga las reglas vigentes; "category": "apertura"|"descubrimiento"|"recomendacion"|"objeciones"|"cierre"|"tono"|"general"; "rationale": por qué, máx 120 caracteres; "customer_said": copia EXACTA del mensaje del CLIENTE al que Sol respondió mal; "sol_said": copia EXACTA de la respuesta de SOL (si es larga, copia seguida de una parte); "better_reply": la respuesta corta que Sol debió dar, usando solo datos de las reglas o del chat; "scope": "all" si sirve en cualquier chat${isCuba ? ', "cuba" si solo sirve en chats de la Tienda Cuba' : ', "usa" si solo sirve en la tienda de EE.UU.'} }. Si la conversación no enseña nada nuevo, devuelve []: es lo normal.
 
+- "questions": TODAS las preguntas o pedidos de información del CLIENTE en este chat, una por tipo, sin contar el mensaje automático del anuncio ("quiero más información", "quiero el panel solar Waaree para mi familia en Cuba"). Cada una: { "type": uno de los tipos de abajo, "customer_said": copia EXACTA de lo que escribió, "answered": "si" si Sol le dio una respuesta clara y correcta (un "no llegamos" claro cuenta como "si"), "a_medias" si fue incompleta o tardó varios mensajes, "no" si no la respondió }. Decir un municipio, una provincia o un país cuenta como preguntar si llega ahí. Si no preguntó nada, [].
+  Tipos: ${Object.entries(QUESTION_TYPES).map(([k, v]) => `${k} (${v})`).join('; ')}.
+
 ${LEARNING_HARD_CONSTRAINTS}
 
 ${groundTruth ? `${groundTruth}\n\n` : ''}Contexto: cliente=${meta.customerName ?? 'desconocido'} · idioma=${meta.language ?? '?'} · canal=${meta.channel ?? 'whatsapp'}
@@ -353,6 +431,7 @@ Devuelve SOLO JSON válido con esta forma exacta:
   "what_worked": "...",
   "what_failed": "...",
   "missed_opportunity": "..." | null,
+  "questions": [ { "type": "...", "customer_said": "...", "answered": "si" | "a_medias" | "no" } ],
   "candidate_learnings": [ { "directive": "...", "category": "...", "rationale": "...", "customer_said": "...", "sol_said": "...", "better_reply": "...", "scope": "..." } ]
 }
 Sin markdown, sin explicación.`;
@@ -405,7 +484,16 @@ Sin markdown, sin explicación.`;
       .filter((c) => !violatesHardRules(c.directive, c.scope))
       .slice(0, 2);
 
+    const questions = (Array.isArray(parsed.questions) ? parsed.questions : [])
+      .filter((q) => q && q.type in QUESTION_TYPES && quoteIsReal(String(q.customer_said ?? ''), thread, 'CLIENTE'))
+      .map((q) => ({
+        type: q.type,
+        customer_said: String(q.customer_said).trim().slice(0, 300),
+        answered: (['si', 'a_medias', 'no'].includes(q.answered) ? q.answered : 'a_medias') as Answered,
+      }));
+
     return {
+      questions,
       overall_score: clampScore(parsed.overall_score, 1, 10, 5),
       scores,
       customer_sentiment: sentiment,
@@ -450,6 +538,8 @@ export async function pickProposal(args: {
   /** Every earlier lesson, whatever its status: none is proposed twice. */
   known: Array<Pick<SolLearning, 'directive' | 'status'>>;
   cubaRules: string;
+  /** What customers asked lately, most common first. */
+  asked: QuestionSummary[];
 }): Promise<ProposalOutcome> {
   if (args.candidates.length === 0) return { result: 'nothing_new' };
   const prompt = `Eres el editor del coaching de Sol, agente de ventas por chat de Oiikon. De los candidatos de hoy eliges COMO MÁXIMO UNO para que el dueño lo apruebe.
@@ -463,10 +553,13 @@ ${args.cubaRules}
 APRENDIZAJES ANTERIORES (activos, rechazados o retirados; no los repitas ni con otras palabras):
 ${args.known.map((k) => `- [${k.status}] ${k.directive}`).join('\n') || '(ninguno)'}
 
+QUÉ PREGUNTAN LOS CLIENTES (30 días; "sin resolver" = Sol no la respondió bien):
+${args.asked.map((q) => `- ${q.label} ${q.chats} chats, ${q.not_answered} sin resolver`).join('\n') || '(sin datos todavía)'}
+
 CANDIDATOS DE HOY:
 ${args.candidates.map((c, i) => `${i + 1}. [${c.scope}] ${c.directive}\n   Cliente: ${c.customer_said}\n   Sol: ${c.sol_said}\n   Mejor: ${c.better_reply}`).join('\n')}
 
-Descarta el que repita o contradiga las reglas vigentes, el que ya esté resuelto por ellas, el que repita un aprendizaje anterior y el que tenga una respuesta "Mejor" con datos que no están en las reglas ni en el chat. De los que quedan, elige el que más ayude a que un cliente interesado llegue a comprar o reciba su respuesta; a igual utilidad, el que se repite en más chats. Si no queda ninguno, pick es null.
+Descarta el que repita o contradiga las reglas vigentes, el que ya esté resuelto por ellas, el que repita un aprendizaje anterior y el que tenga una respuesta "Mejor" con datos que no están en las reglas ni en el chat. De los que quedan, elige el que más ayude a que un cliente interesado llegue a comprar o reciba su respuesta; a igual utilidad, el que arregla la pregunta que más chats dejan sin resolver. Si no queda ninguno, pick es null.
 
 ${LEARNING_HARD_CONSTRAINTS}
 

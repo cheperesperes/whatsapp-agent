@@ -70,6 +70,7 @@ interface Overview {
   };
   reviews: Review[];
   learnings: Learning[];
+  questions: Array<{ type: string; label: string; chats: number; not_answered: number; example: string }>;
 }
 
 function scoreColor(score: number): string {
@@ -313,6 +314,28 @@ export default function LearningPage() {
               <div className="bg-surface-800 border border-surface-600 rounded-xl p-4">
                 <p className="text-xs text-gray-500">Coaching activo</p>
                 <p className="text-2xl font-semibold text-gray-100 mt-1">{active.length}</p>
+              </div>
+            </div>
+
+            {/* What customers ask */}
+            <div className="bg-surface-800 border border-surface-600 rounded-xl p-4">
+              <h2 className="text-sm font-semibold text-gray-100 mb-3">Qué preguntan los clientes (30 días)</h2>
+              {data.questions.length === 0 && (
+                <p className="text-sm text-gray-500">Aparecerá después de la próxima evaluación.</p>
+              )}
+              <div className="space-y-3">
+                {data.questions.map((q) => (
+                  <div key={q.type}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm text-gray-200">{q.label}</span>
+                      <span className="shrink-0 text-xs text-gray-400">
+                        {q.chats} {q.chats === 1 ? 'chat' : 'chats'}
+                        {q.not_answered > 0 && <span className="text-yellow-400"> · {q.not_answered} sin resolver</span>}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 truncate">«{q.example}»</p>
+                  </div>
+                ))}
               </div>
             </div>
 

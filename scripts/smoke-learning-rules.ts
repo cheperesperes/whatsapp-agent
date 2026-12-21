@@ -4,7 +4,7 @@
  * Run: npx tsx scripts/smoke-learning-rules.ts
  */
 import { readFileSync } from 'fs';
-import { violatesHardRules, pushesOverreach, labelThread, quoteIsReal, parsePick, learningsFor } from '@/lib/learning';
+import { violatesHardRules, pushesOverreach, labelThread, quoteIsReal, parsePick, learningsFor, summarizeQuestions } from '@/lib/learning';
 import { SOL_STYLE_RULES } from '@/lib/anthropic';
 
 let pass = 0, fail = 0;
@@ -71,6 +71,14 @@ check('coach grades with the live style rules', SOL_STYLE_RULES.length > 3000 &&
 check('coach no longer bans Cuba', !coach.includes('NUNCA mencionar Cuba'));
 check('the daily run never activates a lesson', !/status: 'active'/.test(cron) && !/status: 'active'[,\s]*[^|]*source/.test(coach.slice(coach.indexOf('2) One proposal'))));
 check('old messages are not graded', cron.includes(".gte('created_at'") && cron.includes('!wroteInWindow'));
+const qs = summarizeQuestions([
+  { conversation_id: 'a', questions: [{ type: 'entrega_zona', customer_said: 'Holguin', answered: 'si' }, { type: 'entrega_zona', customer_said: 'El muelle', answered: 'a_medias' }] },
+  { conversation_id: 'b', questions: [{ type: 'entrega_zona', customer_said: 'Diez de Octubre', answered: 'si' }, { type: 'como_pagar', customer_said: 'El pago cómo sería', answered: 'si' }] },
+  { conversation_id: 'a', questions: [{ type: 'entrega_zona', customer_said: 'viejo', answered: 'no' }] },
+  { conversation_id: 'c', questions: null },
+]);
+check('questions: most asked first, one count per chat', qs[0].type === 'entrega_zona' && qs[0].chats === 2 && qs[1].chats === 1);
+check('questions: an unresolved one wins inside a chat, newest review counts', qs[0].not_answered === 1 && qs[0].example === 'El muelle');
 check('every run leaves a row', cron.includes("from('sol_learning_runs').insert"));
 
 console.log(fail === 0 ? `\n${pass}/${pass} smoke tests passed.` : `\n${pass} passed, ${fail} FAILED.`);
