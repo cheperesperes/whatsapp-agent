@@ -83,6 +83,7 @@ import {
 } from '@/lib/whatsapp';
 import { verifyMetaSignature } from '@/lib/whatsapp-meta';
 import { isOperatorWindowFailure, sendOperatorTemplatePing, SOL_DASHBOARD_URL } from '@/lib/operator-alert';
+import { sendTemplateForRejectedAlert } from '@/lib/operator-templates';
 import {
   relayOperatorReply,
   relayConfirmation,
@@ -262,8 +263,12 @@ export async function POST(request: NextRequest) {
           // window (131047): ping them with the approved template (no-op until
           // OPERATOR_ALERT_TEMPLATE is set; the email backup already went out).
           if (isOperatorWindowFailure(s, OPERATOR_PHONE)) {
-            const ping = await sendOperatorTemplatePing(OPERATOR_PHONE);
-            console.log(`[WEBHOOK STATUS] operator 24h-window failure → template ping: ${ping}`);
+            // Owner 2026-12-21: send the approved template that matches the
+            // rejected alert (new order / customer waiting). An alert of
+            // neither kind falls back to the older generic ping.
+            const sentTemplate = await sendTemplateForRejectedAlert(OPERATOR_PHONE, String(wamid ?? ''));
+            const ping = sentTemplate === 'unknown_alert' ? await sendOperatorTemplatePing(OPERATOR_PHONE) : sentTemplate;
+            console.log(`[WEBHOOK STATUS] operator 24h-window failure → template: ${ping}`);
           }
         } else {
           console.log(`[WEBHOOK STATUS] ${st} to=${to} wamid=${wamid}`);
