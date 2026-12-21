@@ -210,8 +210,6 @@ check('leak filter skipped only when the block was given', sol.includes('if (!cu
   }
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
 
 // ── WhatsApp (owner decision 2026-12-17): same rules, hand-off allowed ──
 {
@@ -224,5 +222,10 @@ process.exit(fail ? 1 : 0);
   check('WA block has no "NO emitas [HANDOFF]"', !wa.includes('NO emitas [HANDOFF]'));
   check('WA block keeps TropiPay-only payment', wa.includes('TropiPay') && wa.includes('NUNCA emitas [[PAYLINK]]'));
   check('WA block: identity answer adds this same number', wa.includes('y llamarnos o escribirnos a este mismo número, (561) 698-8477."'));
-  check('web block unchanged: no hand-off', block.includes('NO emitas [HANDOFF]') && block.includes('CHAT WEB'));
+  // The web chat also hands off to a person since the owner decision of 2026-12-17;
+  // this check sat after process.exit and never ran, so it kept the old expectation.
+  check('web block titled CHAT WEB, hand-off to a person allowed', block.includes('CHAT WEB') && block.includes('[HANDOFF: Tienda Cuba — motivo]'));
 }
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
