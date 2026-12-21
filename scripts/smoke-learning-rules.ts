@@ -53,6 +53,7 @@ check('invented quote refused', !quoteIsReal('Sí tenemos recogida', thread, 'SO
 check('a person\'s message is not a Sol quote', !quoteIsReal('Sync catalog', thread, 'SOL'));
 check('customer quote checked against the customer', quoteIsReal('recogerlo en Holguin', thread, 'CLIENTE') && !quoteIsReal('recogerlo en Holguin', thread, 'SOL'));
 check('pick: number, null, fenced', parsePick('{"pick": 2}', 3) === 1 && parsePick('```json\n{"pick": null}\n```', 3) === null);
+check('pick: reads the answer after the reasoning', parsePick('Reviso cada uno. { "pick": 1 } no.\n{ "pick": 3 }', 3) === 2);
 let threw = false; try { parsePick('{"pick": 9}', 3); } catch { threw = true; }
 check('pick out of range fails loudly', threw);
 const rows = [

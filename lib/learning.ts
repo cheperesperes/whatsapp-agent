@@ -318,7 +318,7 @@ REGLAS VIGENTES DE SOL EN ESTE CHAT (son la única vara de medir; mandan sobre c
 ${SOL_STYLE_RULES}
 ${cubaRules || 'Este chat es de la tienda de EE.UU.'}
 </reglas>
-Lo que estas reglas permiten o piden es CORRECTO y NUNCA baja la nota${isCuba ? ': dar el precio, la zona, el plazo y el costo de entrega de la Tienda Cuba, pedir el municipio como frase, y cerrar la PRIMERA respuesta con la pregunta permitida' : ': cerrar la PRIMERA respuesta con la pregunta corta permitida'}. Si una regla es más nueva que la conversación y ya corrige la falla, NO propongas ese aprendizaje: ya está resuelto.
+Lo que estas reglas permiten o piden es CORRECTO y NUNCA baja la nota${isCuba ? ': en la PRIMERA respuesta a quien llega por un anuncio, presentarse como la asistente virtual y decir el producto anunciado con su precio y las provincias de entrega; dar el precio, la zona, el plazo y el costo de entrega de la Tienda Cuba, pedir el municipio como frase, y cerrar la PRIMERA respuesta con la pregunta permitida' : ': cerrar la PRIMERA respuesta con la pregunta corta permitida'}. Si una regla es más nueva que la conversación y ya corrige la falla, NO propongas ese aprendizaje: ya está resuelto.
 
 Evalúa SOLO los mensajes de SOL (al cliente no se le evalúa). Los mensajes marcados OTRO son de una persona del equipo o un recordatorio automático: úsalos como contexto, NO los evalúes ni saques aprendizajes de ellos. Puntúa cada dimensión de 1 a 5 (5 = nivel top seller):
 
@@ -436,12 +436,13 @@ export type ProposalOutcome =
 
 /** Reads the model's {"pick": n|null}. Exported for unit testing. */
 export function parsePick(text: string, count: number): number | null {
-  const parsed = JSON.parse(cleanJsonText(text)) as { pick?: unknown };
-  if (parsed.pick === null) return null;
-  if (typeof parsed.pick === 'number' && Number.isInteger(parsed.pick) && parsed.pick >= 1 && parsed.pick <= count) {
-    return parsed.pick - 1;
-  }
-  throw new Error(`invalid pick: ${JSON.stringify(parsed.pick)}`);
+  // The model may reason before answering, so the LAST {"pick": …} is the answer.
+  const answer = [...text.matchAll(/\{\s*"pick"\s*:\s*(null|\d+)\s*\}/g)].pop()?.[1];
+  if (answer === undefined) throw new Error(`no pick in: ${text.slice(-200)}`);
+  if (answer === 'null') return null;
+  const n = Number(answer);
+  if (n < 1 || n > count) throw new Error(`pick out of range: ${n} of ${count}`);
+  return n - 1;
 }
 
 export async function pickProposal(args: {
@@ -469,13 +470,13 @@ Descarta el que repita o contradiga las reglas vigentes, el que ya esté resuelt
 
 ${LEARNING_HARD_CONSTRAINTS}
 
-Devuelve SOLO JSON: { "pick": número del candidato | null }`;
+Revisa los candidatos en pocas palabras (máximo una línea por candidato) y termina SIEMPRE con esta última línea: { "pick": número del candidato | null }`;
   try {
     const response = await client.messages.create(
       {
         ...thinkingOff(REVIEW_MODEL),
         model: REVIEW_MODEL,
-        max_tokens: 200,
+        max_tokens: 1500,
         messages: [{ role: 'user', content: prompt }],
       },
       { timeout: REVIEW_TIMEOUT_MS }
