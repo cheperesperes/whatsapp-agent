@@ -23,11 +23,11 @@ export const maxDuration = 240;
 // for the owner to approve. Nothing here changes what Sol reads.
 // ?dry=true reviews and proposes without writing anything.
 
-async function isAuthorized(req: NextRequest): Promise<boolean> {
+async function isAuthorized(req: NextRequest): Promise<'signed' | 'open' | null> {
   // Path 1: Vercel cron — Bearer CRON_SECRET
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.get('authorization') === `Bearer ${secret}`) {
-    return true;
+    return 'signed';
   }
 
   // Path 2: dashboard button — authenticated Supabase user via session cookie
@@ -38,13 +38,13 @@ async function isAuthorized(req: NextRequest): Promise<boolean> {
       cookies: { getAll: () => req.cookies.getAll(), setAll: () => {} },
     });
     const { data: { user } } = await sb.auth.getUser();
-    if (user) return true;
+    if (user) return 'signed';
   }
 
   // Local dev without CRON_SECRET — allow
-  if (!secret && process.env.VERCEL_ENV !== 'production') return true;
+  if (!secret && process.env.VERCEL_ENV !== 'production') return 'open';
 
-  return false;
+  return null;
 }
 
 interface ReviewableConversation {
@@ -57,7 +57,8 @@ interface ReviewableConversation {
 }
 
 export async function GET(req: NextRequest) {
-  if (!(await isAuthorized(req))) {
+  const access = await isAuthorized(req);
+  if (!access) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
@@ -310,8 +311,9 @@ export async function GET(req: NextRequest) {
     new_candidate_learnings: allCandidates.length,
     result,
     error,
-    proposal,
-    ...(dry ? { dry: true, reviews: dryReviews, candidates: allCandidates } : {}),
+    // Chat text only for a signed-in user or the cron secret, never on an open preview.
+    ...(access === 'signed' ? { proposal } : {}),
+    ...(dry && access === 'signed' ? { dry: true, reviews: dryReviews, candidates: allCandidates } : {}),
     duration_ms: Date.now() - startedAt,
   });
 }
