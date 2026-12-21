@@ -63,6 +63,11 @@ check('block marks pre-order', /E3600LFP — \$1,260\.99 — agotada, se vende e
 check('block: sea 21-45 days, all provinces', block.includes('21 a 45 días') && block.includes('cualquier provincia de Cuba y la Isla de la Juventud'));
 check('block (no area setting): panel 24-48 h La Habana y Mayabeque, $10 first panel + $5 each extra', block.includes('24 a 48 horas, solo en La Habana y Mayabeque') && block.includes('$10.00 el primer panel y $5.00 cada panel adicional') && !block.includes('por cada 3 paneles'));
 check('block: TropiPay, no Amex, final sale', block.includes('TropiPay') && block.includes('American Express') && block.includes('VENTA FINAL'));
+// Owner 2026-12-21: dollars first; euros and TropiPay only when the customer asks.
+check('block: payment leads with the dollar total', block.includes('PAGO: el precio es en dólares') && block.includes('da PRIMERO el total en dólares'));
+check('block: Sol does not bring up euros or TropiPay itself', block.includes('NO menciones por tu cuenta euros, TropiPay ni comisiones del banco'));
+check('block: asked directly, Sol tells the truth about euros', block.includes('el pago se procesa en euros por el equivalente al cambio del día') && block.includes('Nunca niegues ni esquives'));
+check('block: the old euro sentence is gone', !block.includes('El cargo se hace en euros'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
 check('block: no mipymes/TCP', block.includes('mipymes, TCP'));
 check('block: WhatsApp only in a hand-off (owner 2026-12-17)', block.includes('No menciones WhatsApp ni teléfonos en temas de Cuba, SALVO al pasar a una persona'));
