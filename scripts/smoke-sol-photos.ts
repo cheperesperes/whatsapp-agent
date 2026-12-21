@@ -27,7 +27,7 @@ const mw = readFileSync('middleware.ts', 'utf8');
 check('middleware lets .jpg files through without a login (WhatsApp must fetch them)', mw.includes('svg|png|jpg|jpeg|gif|webp'));
 const webhook = readFileSync('app/api/webhook/route.ts', 'utf8');
 const chat = readFileSync('app/api/chat/route.ts', 'utf8');
-check('WhatsApp and website chat both use getSolPhotos', webhook.includes('getSolPhotos(sku, want)') && chat.includes('getSolPhotos(sku, 1)'));
+check('WhatsApp and website chat both use getSolPhotos', webhook.includes('getSolPhotos(sku, want)') && chat.includes('getSolPhotos(sku, Math.max(1, realPhotosFor(sku, MAX_IMAGES_PER_REPLY).length))'));
 const marketing = readFileSync('app/api/cron/marketing-daily/route.ts', 'utf8');
 check('WhatsApp may send all real photos of a single product', webhook.includes('Math.max(perSku, realPhotosFor(sku, TOTAL_IMAGE_CAP_PER_REPLY).length)'));
 check('marketing keeps the catalog image', marketing.includes('getProductImages(') && !marketing.includes('getSolPhotos'));

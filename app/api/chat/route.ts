@@ -47,7 +47,7 @@ import {
   upsertLeadScore,
   countRecentUserMessagesFromPhone,
 } from '@/lib/supabase';
-import { getSolPhotos } from '@/lib/sol-photos';
+import { getSolPhotos, realPhotosFor } from '@/lib/sol-photos';
 import {
   generateSolResponse,
   extractCustomerFacts,
@@ -535,8 +535,9 @@ async function resolveImages(skus: string[]): Promise<ChatImage[]> {
   const out: ChatImage[] = [];
   for (const sku of skus) {
     try {
-      const urls = await getSolPhotos(sku, 1);
-      if (urls[0]) out.push({ sku, url: urls[0] });
+      // One catalog image per product; all the real photos when we have them (lib/sol-photos).
+      const urls = await getSolPhotos(sku, Math.max(1, realPhotosFor(sku, MAX_IMAGES_PER_REPLY).length));
+      for (const url of urls) out.push({ sku, url });
     } catch (err) {
       console.warn(`[chat] resolveImages failed for ${sku}:`, err);
     }
