@@ -88,6 +88,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/order-alert",
+      "schedule": "*/2 * * * *"
+    },
+    {
       "path": "/api/cron/operator-outbox",
       "schedule": "* * * * *"
     },
