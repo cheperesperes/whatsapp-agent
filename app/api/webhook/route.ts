@@ -42,6 +42,7 @@ import {
   updateConversationFields,
   OPERATOR_REPLY_REASON,
 } from '@/lib/supabase';
+import { getSolPhotos, realPhotosFor } from '@/lib/sol-photos';
 import {
   generateSolResponse,
   extractCustomerFacts,
@@ -1661,10 +1662,11 @@ async function dispatchProductImages(
   for (const sku of skus) {
     if (sent >= TOTAL_IMAGE_CAP_PER_REPLY) break;
     const remaining = TOTAL_IMAGE_CAP_PER_REPLY - sent;
-    const want = Math.min(perSku, remaining);
+    // Real photos (lib/sol-photos): a single product may send all of them (front, back, pallet).
+    const want = Math.min(skus.length === 1 ? Math.max(perSku, realPhotosFor(sku, TOTAL_IMAGE_CAP_PER_REPLY).length) : perSku, remaining);
 
     try {
-      const urls = await getProductImages(sku, want);
+      const urls = await getSolPhotos(sku, want);
       if (urls.length === 0) {
         console.log(`[WEBHOOK] No image URLs for SKU ${sku} — skipping`);
         continue;

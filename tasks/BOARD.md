@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **One answer to "where are you located?"** (owner 2026-12-21: two customers got two different answers). Sol always says Oiikon, online store in the U.S., based in Florida, no physical store, with the website and the customer line. (PR pending owner OK)
+- [ ] **Cuba chats: the photo of the right product** (owner 2026-12-21: a customer asked for a photo of the panel and got another product). On request, Sol sends the catalog photo of the exact Cuba product under discussion. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-21 — **One answer to "where are you located?"** (owner 2026-12-21: two customers got two different answers). Sol always says Oiikon, online store in the U.S., based in Florida, no physical store, with the website and the customer line. (#420)
 - 2026-12-21 — **Tienda Cuba payment answer: dollars first** (owner 2026-12-21: a buyer stopped at "euros"). Sol gives the dollar total and says only Visa or Mastercard; euros and TropiPay only if the customer asks. (#419)
 - 2026-12-20 — **Reply to a WhatsApp customer without a computer** (owner 2026-12-20). A reply added to the `operator_outbox` list is sent by Sol's server within about a minute and saved in the chat. (#418)
 - 2026-12-20 — **Sol answers "no panels for U.S. shipping" by itself** (owner 2026-12-20: a 14-panel quote request to Maryland was handed off and the customer waited). With no panel in stock in the U.S. catalog, Sol says so plainly and does not hand off. (#417)
