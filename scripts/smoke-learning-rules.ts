@@ -70,6 +70,7 @@ const cron = readFileSync('app/api/cron/sol-learning/route.ts', 'utf8');
 check('coach grades with the live style rules', SOL_STYLE_RULES.length > 3000 && coach.includes('${SOL_STYLE_RULES}'));
 check('coach no longer bans Cuba', !coach.includes('NUNCA mencionar Cuba'));
 check('the daily run never activates a lesson', !/status: 'active'/.test(cron) && !/status: 'active'[,\s]*[^|]*source/.test(coach.slice(coach.indexOf('2) One proposal'))));
+check('old messages are not graded', cron.includes(".gte('created_at'") && cron.includes('!wroteInWindow'));
 check('every run leaves a row', cron.includes("from('sol_learning_runs').insert"));
 
 console.log(fail === 0 ? `\n${pass}/${pass} smoke tests passed.` : `\n${pass} passed, ${fail} FAILED.`);

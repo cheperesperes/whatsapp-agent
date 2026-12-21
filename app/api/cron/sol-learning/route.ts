@@ -147,12 +147,17 @@ export async function GET(req: NextRequest) {
             .from('messages')
             .select('id, conversation_id, role, content, handoff_detected, created_at')
             .eq('conversation_id', conv.id)
+            // Only the current conversation: a customer who came back was graded
+            // on a June chat (2026-12-21). One extra day keeps its beginning.
+            .gte('created_at', new Date(Date.parse(cutoff) - 24 * 60 * 60 * 1000).toISOString())
             .order('created_at', { ascending: false })
             .limit(30);
 
           const history = ((msgs ?? []) as Message[]).reverse();
           const userMsgCount = history.filter((m) => m.role === 'user').length;
-          if (userMsgCount < 2) {
+          // A follow-up or a person's message alone is not a new chat to grade.
+          const wroteInWindow = history.some((m) => m.role === 'user' && Date.parse(m.created_at) >= Date.parse(cutoff));
+          if (userMsgCount < 2 || !wroteInWindow) {
             tooShort++;
             return;
           }
