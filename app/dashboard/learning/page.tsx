@@ -51,10 +51,13 @@ interface Learning {
   directive: string;
   category: string;
   rationale: string | null;
-  status: 'active' | 'retired';
+  status: 'active' | 'proposed' | 'rejected' | 'retired';
   source: 'auto' | 'manual';
   times_reinforced: number;
   updated_at: string;
+  customer_said: string | null;
+  sol_said: string | null;
+  better_reply: string | null;
 }
 
 interface Overview {
@@ -91,6 +94,7 @@ export default function LearningPage() {
   const [newDirective, setNewDirective] = useState('');
   const [newCategory, setNewCategory] = useState('general');
   const [showRetired, setShowRetired] = useState(false);
+  const [proposalText, setProposalText] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -127,7 +131,14 @@ export default function LearningPage() {
         setRunResult(`Error: ${json.error ?? res.status}`);
       } else {
         setRunResult(
-          `Evaluadas: ${json.reviewed} · ya evaluadas hoy: ${json.skipped_already_reviewed} · promedio ${json.avg_score ?? '—'}/10 · aprendizajes nuevos considerados: ${json.new_candidate_learnings}`
+          `Evaluadas: ${json.reviewed} · ya evaluadas hoy: ${json.skipped_already_reviewed} · promedio ${json.avg_score ?? '—'}/10 · ` +
+            (json.result === 'proposed'
+              ? 'hay una lección nueva para aprobar'
+              : json.result === 'waiting_for_owner'
+                ? 'ya hay una lección esperando su respuesta'
+                : json.result === 'failed'
+                  ? `no se pudo elegir una lección: ${json.error}`
+                  : 'nada nuevo que aprender')
         );
         await load();
       }
@@ -154,6 +165,21 @@ export default function LearningPage() {
     await load();
   }
 
+  async function decide(l: Learning, status: 'active' | 'rejected') {
+    const res = await fetch('/api/learning/learnings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: l.id, status, directive: status === 'active' ? proposalText ?? l.directive : undefined }),
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      setRunResult(`No se pudo guardar: ${json.error ?? res.status}`);
+      return;
+    }
+    setProposalText(null);
+    await load();
+  }
+
   async function toggleLearning(l: Learning) {
     await fetch('/api/learning/learnings', {
       method: 'PATCH',
@@ -163,6 +189,7 @@ export default function LearningPage() {
     await load();
   }
 
+  const proposed = (data?.learnings ?? []).find((l) => l.status === 'proposed');
   const active = (data?.learnings ?? []).filter((l) => l.status === 'active');
   const retired = (data?.learnings ?? []).filter((l) => l.status === 'retired');
   const sc = data?.stats.sentiment_counts ?? {};
@@ -176,8 +203,8 @@ export default function LearningPage() {
           <div>
             <h1 className="text-xl font-semibold text-gray-100">Aprendizaje de Sol</h1>
             <p className="text-sm text-gray-500">
-              Evaluación diaria de conversaciones con mentalidad de top seller de Amazon — Sol
-              aprende y adapta su trato humano.
+              Cada día se evalúan las conversaciones con las reglas actuales de Sol y se propone una
+              lección. Sol solo aprende lo que usted aprueba.
             </p>
           </div>
           <button
@@ -218,6 +245,51 @@ export default function LearningPage() {
 
         {data && (
           <>
+            {/* One lesson waiting for the owner */}
+            {proposed && (
+              <div className="bg-surface-800 border border-whatsapp-500/40 rounded-xl p-4 space-y-3">
+                <h2 className="text-sm font-semibold text-gray-100">Lección para aprobar</h2>
+                <p className="text-xs text-gray-500">Sol no la usa hasta que usted la apruebe.</p>
+                {[
+                  ['El cliente escribió', proposed.customer_said],
+                  ['Sol contestó', proposed.sol_said],
+                  ['Mejor respuesta (propuesta)', proposed.better_reply],
+                ].map(([label, text]) => (
+                  <div key={label}>
+                    <p className="text-xs text-gray-500">{label}</p>
+                    <p className="text-sm text-gray-200 whitespace-pre-wrap">{text}</p>
+                  </div>
+                ))}
+                <label className="block text-xs text-gray-500" htmlFor="proposal">
+                  Lección (puede cambiarla)
+                </label>
+                <textarea
+                  id="proposal"
+                  value={proposalText ?? proposed.directive}
+                  onChange={(e) => setProposalText(e.target.value)}
+                  maxLength={220}
+                  rows={3}
+                  className="w-full bg-surface-700 border border-surface-600 rounded-lg px-3 py-2 text-sm text-gray-200"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => decide(proposed, 'active')}
+                    className="px-4 py-2 rounded-lg bg-whatsapp-500/15 text-whatsapp-600 border border-whatsapp-500/30 text-sm font-medium"
+                  >
+                    Aprobar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => decide(proposed, 'rejected')}
+                    className="px-4 py-2 rounded-lg border border-surface-600 text-sm text-gray-400"
+                  >
+                    Rechazar
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Stat cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="bg-surface-800 border border-surface-600 rounded-xl p-4">
