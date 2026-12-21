@@ -993,10 +993,6 @@ async function processWebhookLocked(
       );
     }
 
-    // Learned coaching from the daily interaction-review loop (cached 10 min
-    // in-module; fails soft to '' so it can never block a reply).
-    const learnedBehaviors = await getLearnedBehaviorsBlock();
-
     // Order status: an order number in the customer's recent messages is
     // loaded and verified (sender phone must match the order) so Sol answers
     // "¿dónde está mi pedido?" herself. Fails soft to '' on any error.
@@ -1050,6 +1046,8 @@ async function processWebhookLocked(
       ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp', fromCubaAd: cubaAdChat })
       : '';
     const cubaActive = cubaStoreBlock.length > 0;
+    // Owner-approved lessons for this kind of chat (cached 10 min; fails soft).
+    const learnedBehaviors = await getLearnedBehaviorsBlock(cubaActive ? 'cuba' : 'usa');
     // Owner 2026-12-19: "Only Spanish". Every Tienda Cuba chat is answered in
     // Spanish, whatever language the customer or Meta's preset ad text used.
     // Other chats keep the customer's language.

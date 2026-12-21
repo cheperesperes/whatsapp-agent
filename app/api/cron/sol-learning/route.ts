@@ -4,29 +4,30 @@ import { createServiceClient } from '@/lib/supabase';
 import {
   reviewInteraction,
   loadReviewGroundTruth,
-  consolidateLearnings,
-  syncLearnings,
-  invalidateLearningsCache,
+  pickProposal,
+  saveProposal,
   type CandidateLearning,
   type SolLearning,
 } from '@/lib/learning';
+import { formatCubaStoreBlock, isCubaAdSource, isCubaContext, loadCubaStoreFacts } from '@/lib/cuba-store';
 import type { Message } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
-export const maxDuration = 120;
+export const maxDuration = 240;
 
 // Daily interaction-learning run. For every conversation active in the last
-// `days` (default 1), an AI coach reviews Sol's side of the thread against an
-// Amazon-top-seller rubric, stores the review, then consolidates the
-// takeaways into the bounded set of active learnings Sol's prompt injects.
+// `days` (default 1), an AI coach reviews Sol's side of the thread with the
+// rules Sol follows today, stores the review, and proposes at most ONE lesson
+// for the owner to approve. Nothing here changes what Sol reads.
+// ?dry=true reviews and proposes without writing anything.
 
-async function isAuthorized(req: NextRequest): Promise<boolean> {
+async function isAuthorized(req: NextRequest): Promise<'signed' | 'open' | null> {
   // Path 1: Vercel cron — Bearer CRON_SECRET
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.get('authorization') === `Bearer ${secret}`) {
-    return true;
+    return 'signed';
   }
 
   // Path 2: dashboard button — authenticated Supabase user via session cookie
@@ -37,13 +38,13 @@ async function isAuthorized(req: NextRequest): Promise<boolean> {
       cookies: { getAll: () => req.cookies.getAll(), setAll: () => {} },
     });
     const { data: { user } } = await sb.auth.getUser();
-    if (user) return true;
+    if (user) return 'signed';
   }
 
   // Local dev without CRON_SECRET — allow
-  if (!secret && process.env.VERCEL_ENV !== 'production') return true;
+  if (!secret && process.env.VERCEL_ENV !== 'production') return 'open';
 
-  return false;
+  return null;
 }
 
 interface ReviewableConversation {
@@ -51,11 +52,13 @@ interface ReviewableConversation {
   phone_number: string | null;
   customer_name: string | null;
   channel: string | null;
+  ad_source: string | null;
   updated_at: string;
 }
 
 export async function GET(req: NextRequest) {
-  if (!(await isAuthorized(req))) {
+  const access = await isAuthorized(req);
+  if (!access) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
@@ -65,7 +68,8 @@ export async function GET(req: NextRequest) {
   const days = Math.min(7, Math.max(1, Number(req.nextUrl.searchParams.get('days')) || 1));
   const limit = Math.min(40, Math.max(1, Number(req.nextUrl.searchParams.get('limit')) || 20));
   // force=true re-reviews conversations already reviewed today (overwrites).
-  const force = req.nextUrl.searchParams.get('force') === 'true';
+  const dry = req.nextUrl.searchParams.get('dry') === 'true';
+  const force = dry || req.nextUrl.searchParams.get('force') === 'true';
 
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const today = new Date().toISOString().split('T')[0];
@@ -73,7 +77,7 @@ export async function GET(req: NextRequest) {
   // 1) Conversations with recent activity.
   const { data: convs, error: convErr } = await sb
     .from('conversations')
-    .select('id, phone_number, customer_name, channel, updated_at')
+    .select('id, phone_number, customer_name, channel, ad_source, updated_at')
     .eq('is_test', false)
     .gte('updated_at', cutoff)
     .order('updated_at', { ascending: false })
@@ -119,6 +123,9 @@ export async function GET(req: NextRequest) {
   // guessing which discounts are invented (the Pecron-mirror pricing looks
   // too aggressive to be real without this).
   const groundTruth = toReview.length > 0 ? await loadReviewGroundTruth() : null;
+  // Same Tienda Cuba facts Sol gets. Without them a Cuba chat can't be graded
+  // fairly (the coach called the $115 panel "invented"), so it is skipped.
+  const cubaFacts = toReview.length > 0 ? await loadCubaStoreFacts().catch(() => null) : null;
 
   // 3) Review each conversation (chunks of 4 to stay inside maxDuration).
   let reviewed = 0;
@@ -126,11 +133,12 @@ export async function GET(req: NextRequest) {
   let failed = 0;
   const scores: number[] = [];
   const allCandidates: CandidateLearning[] = [];
+  const dryReviews: unknown[] = [];
 
   const CHUNK = 4;
   for (let i = 0; i < toReview.length; i += CHUNK) {
-    // Hard time guard: leave ~25s for consolidation + response.
-    if (Date.now() - startedAt > (maxDuration - 30) * 1000) break;
+    // Hard time guard: leave time for the last chunk, the pick and the response.
+    if (Date.now() - startedAt > (maxDuration - 100) * 1000) break;
 
     const chunk = toReview.slice(i, i + CHUNK);
     await Promise.all(
@@ -140,15 +148,39 @@ export async function GET(req: NextRequest) {
             .from('messages')
             .select('id, conversation_id, role, content, handoff_detected, created_at')
             .eq('conversation_id', conv.id)
+            // Only the current conversation: a customer who came back was graded
+            // on a June chat (2026-12-21). One extra day keeps its beginning.
+            .gte('created_at', new Date(Date.parse(cutoff) - 24 * 60 * 60 * 1000).toISOString())
             .order('created_at', { ascending: false })
             .limit(30);
 
           const history = ((msgs ?? []) as Message[]).reverse();
           const userMsgCount = history.filter((m) => m.role === 'user').length;
-          if (userMsgCount < 2) {
+          // A follow-up or a person's message alone is not a new chat to grade.
+          const wroteInWindow = history.some((m) => m.role === 'user' && Date.parse(m.created_at) >= Date.parse(cutoff));
+          if (userMsgCount < 2 || !wroteInWindow) {
             tooShort++;
             return;
           }
+
+          const isCuba =
+            isCubaAdSource([conv.ad_source]) ||
+            isCubaContext(
+              history.filter((m) => m.role === 'user').map((m) => m.content),
+              history.filter((m) => m.role === 'assistant').map((m) => m.content)
+            );
+          if (isCuba && !cubaFacts) {
+            failed++;
+            console.error('[sol-learning] Tienda Cuba facts unavailable, chat not graded:', conv.id);
+            return;
+          }
+          const cubaRules =
+            isCuba && cubaFacts
+              ? formatCubaStoreBlock(cubaFacts, {
+                  channel: conv.channel === 'web' ? 'web' : 'whatsapp',
+                  fromCubaAd: isCubaAdSource([conv.ad_source]),
+                })
+              : '';
 
           // Language: cheap heuristic from the customer profile if present.
           let language: string | null = null;
@@ -171,10 +203,20 @@ export async function GET(req: NextRequest) {
               language,
               channel: conv.channel ?? 'whatsapp',
             },
-            groundTruth
+            groundTruth,
+            cubaRules
           );
           if (!review) {
             failed++;
+            return;
+          }
+
+          const candidates = review.candidate_learnings.map((c) => ({ ...c, conversation_id: conv.id }));
+          if (dry) {
+            reviewed++;
+            scores.push(review.overall_score);
+            allCandidates.push(...candidates);
+            dryReviews.push({ customer: conv.customer_name, cuba: isCuba, ...review });
             return;
           }
 
@@ -203,7 +245,7 @@ export async function GET(req: NextRequest) {
 
           reviewed++;
           scores.push(review.overall_score);
-          allCandidates.push(...review.candidate_learnings);
+          allCandidates.push(...candidates);
         } catch (err) {
           failed++;
           console.warn('[sol-learning] review error for', conv.id, err);
@@ -212,35 +254,45 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // 4) Consolidate learnings (only when today produced signal).
-  let learningsActive: number | null = null;
-  let consolidationRan = false;
-  if (allCandidates.length > 0) {
-    const { data: rows } = await sb
-      .from('sol_learnings')
-      .select('*')
-      .eq('status', 'active');
-    const all = (rows ?? []) as SolLearning[];
-    const activeAuto = all.filter((l) => l.source === 'auto');
-    const manual = all.filter((l) => l.source === 'manual');
-
-    const avg = scores.length
-      ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
-      : 'n/a';
-    const statsLine = `${reviewed} conversaciones evaluadas, nota promedio ${avg}/10, ${allCandidates.length} candidatos nuevos.`;
-
-    const consolidated = await consolidateLearnings({
-      activeAuto,
-      manual,
+  // 4) At most one lesson, saved as 'proposed' for the owner. While one is
+  // still waiting for an answer no other is added, so they never pile up.
+  let result: string;
+  let error: string | null = null;
+  let proposal: CandidateLearning | null = null;
+  const { data: lessons, error: lessonsErr } = await sb.from('sol_learnings').select('directive, status');
+  const known = (lessons ?? []) as Array<Pick<SolLearning, 'directive' | 'status'>>;
+  if (lessonsErr) {
+    result = 'failed';
+    error = lessonsErr.message;
+  } else if (!dry && known.some((l) => l.status === 'proposed')) {
+    result = 'waiting_for_owner';
+  } else {
+    const outcome = await pickProposal({
       candidates: allCandidates,
-      statsLine,
+      known,
+      cubaRules: cubaFacts ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp' }) : '',
     });
-
-    if (consolidated) {
-      learningsActive = (await syncLearnings(activeAuto, consolidated)) + manual.length;
-      invalidateLearningsCache();
-      consolidationRan = true;
+    result = outcome.result;
+    if (outcome.result === 'failed') error = outcome.error;
+    if (outcome.result === 'proposed') {
+      proposal = outcome.candidate;
+      const saveErr = dry ? null : await saveProposal(proposal);
+      if (saveErr) {
+        result = 'failed';
+        error = saveErr;
+      }
     }
+  }
+  if (!dry) {
+    const { error: runErr } = await sb.from('sol_learning_runs').insert({
+      reviewed,
+      too_short: tooShort,
+      failed,
+      candidates: allCandidates.length,
+      result,
+      error,
+    });
+    if (runErr) console.error('[sol-learning] run row not saved:', runErr.message);
   }
 
   const avgScore = scores.length
@@ -257,8 +309,11 @@ export async function GET(req: NextRequest) {
     failed,
     avg_score: avgScore,
     new_candidate_learnings: allCandidates.length,
-    consolidation_ran: consolidationRan,
-    learnings_active: learningsActive,
+    result,
+    error,
+    // Chat text only for a signed-in user or the cron secret, never on an open preview.
+    ...(access === 'signed' ? { proposal } : {}),
+    ...(dry && access === 'signed' ? { dry: true, reviews: dryReviews, candidates: allCandidates } : {}),
     duration_ms: Date.now() - startedAt,
   });
 }

@@ -2,18 +2,18 @@ import { thinkingOff } from './models';
 import { textOf } from './anthropic-text';
 import Anthropic from '@anthropic-ai/sdk';
 import { createServiceClient } from './supabase';
+import { SOL_STYLE_RULES } from './anthropic';
 import type { Message } from './types';
 
 // ============================================================
 // Sol interaction-learning loop.
 //
 // Daily cron (/api/cron/sol-learning) reviews recent conversations with a
-// Claude judge tuned to an "Amazon top seller" mindset (customer obsession,
-// earn trust, ownership, natural close, human warmth), stores one review per
-// conversation per day in `sol_interaction_reviews`, then consolidates the
-// review takeaways into at most MAX_ACTIVE_LEARNINGS behavior directives in
-// `sol_learnings`. Active directives are injected into Sol's system prompt
-// via getLearnedBehaviorsBlock() so she actually adapts — the loop closes.
+// Claude judge that grades with the SAME rules Sol follows today (reply style +
+// the Tienda Cuba block for Cuba chats), stores one review per conversation per
+// day in `sol_interaction_reviews`, and proposes AT MOST ONE lesson. A lesson
+// is saved as status='proposed' and reaches Sol only after the owner approves
+// it (owner decision 2026-12-21). Active lessons never change by themselves.
 // ============================================================
 
 const client = new Anthropic({
@@ -23,9 +23,9 @@ const client = new Anthropic({
 // Same model Sol replies with. Reviews run offline in a cron (not in the
 // reply path), so we can afford the better judge over Haiku.
 import { REVIEW_MODEL } from './models';
-const REVIEW_TIMEOUT_MS = 30_000;
+const REVIEW_TIMEOUT_MS = 45_000;
 
-export const MAX_ACTIVE_LEARNINGS = 8;
+export const MAX_ACTIVE_LEARNINGS = 12;
 
 export type ReviewDimensionId =
   | 'calidez_humana'
@@ -67,10 +67,19 @@ export const LEARNING_CATEGORIES = [
 ] as const;
 export type LearningCategory = (typeof LEARNING_CATEGORIES)[number];
 
+/** Which chats a lesson applies to: every chat, Tienda Cuba chats, U.S. chats. */
+export type LearningScope = 'all' | 'cuba' | 'usa';
+
 export interface CandidateLearning {
   directive: string;
   category: string;
   rationale: string;
+  /** Evidence shown to the owner. The two quotes must exist in the chat. */
+  customer_said: string;
+  sol_said: string;
+  better_reply: string;
+  scope: LearningScope;
+  conversation_id?: string;
 }
 
 export interface InteractionReview {
@@ -88,9 +97,10 @@ export interface SolLearning {
   directive: string;
   category: string;
   rationale: string | null;
-  status: 'active' | 'retired';
+  status: 'active' | 'proposed' | 'rejected' | 'retired';
   source: 'auto' | 'manual';
   times_reinforced: number;
+  scope: LearningScope;
   created_at: string;
   updated_at: string;
 }
@@ -106,7 +116,7 @@ export const LEARNING_HARD_CONSTRAINTS = `REGLAS DURAS (NUNCA propongas aprendiz
 - NUNCA propongas prohibir o esconder el precio de catálogo o un cupón vigente: dar el precio/cupón cuando el cliente pregunta es CORRECTO (regla de la casa). Solo el precio en el turno 1 sin que lo pidan está mal.
 - NUNCA tiempos ni fechas de entrega ("llega en X días", "tarda N semanas"). Regla de la casa: no prometer fechas; decir que el pedido se prepara para enviar lo antes posible y que enviamos el tracking.
 - NUNCA cambiar las reglas de idioma (español/inglés estricto según el cliente) ni el flujo de pago [[PAYLINK]].
-- NUNCA mencionar Cuba ni envíos fuera de USA.
+- NUNCA datos de la tienda (zonas de entrega, plazos, costos, formas de pago, reglas legales): viven en las reglas del sistema y cambian ahí, no en el coaching.
 - Nada específico de UN cliente (nombres, ciudades, presupuestos): solo comportamientos generalizables a cualquier conversación.
 - REGLAS DEL DUEÑO (2026-12-17) — Sol responde SOLO lo que el cliente preguntó, corto, sin pregunta al final y sin presión. NUNCA propongas que Sol: termine con una pregunta o una invitación; haga una pregunta de descubrimiento antes de responder lo que le preguntaron; ofrezca algo que no pidió (Affirm o pagos mensuales, accesorios, bundles o combos, paneles, otro equipo, otra opción); repita beneficios, el producto o el link ya dichos; use urgencia; o insista ante "no", "no gracias", "lo voy a pensar" o "después" (ni "capture el contacto"). Pedir un dato está bien SOLO si hace falta para responder lo que preguntó.`;
 
@@ -152,7 +162,7 @@ export function pushesOverreach(directive: string): boolean {
  * delivery-time promises, Cuba mentions and coupon-looking strings.
  * Exported for unit testing.
  */
-export function violatesHardRules(directive: string): boolean {
+export function violatesHardRules(directive: string, scope: LearningScope = 'all'): boolean {
   const d = directive ?? '';
   // A directive that BANS quoting catalog prices/coupons is itself a violation:
   // the house prompt's GOLDEN RULE says answer a price ask with the price.
@@ -165,7 +175,8 @@ export function violatesHardRules(directive: string): boolean {
   return (
     bansPricing ||
     pushesOverreach(d) ||
-    /\b(cuba|cubano|cubana|la isla)\b/i.test(d) ||
+    // A lesson that reaches U.S. chats must not bring up Cuba (USA-only filter).
+    (scope !== 'cuba' && /\b(cuba|cubano|cubana|la isla)\b/i.test(d)) ||
     /\$\s?\d/.test(d) ||
     /\b\d+\s*%/.test(d) ||
     // Spelled-out money: "1000 dolares", "mil dólares", "USD 900", "900 usd"
@@ -255,22 +266,61 @@ Marca una falla de confianza por precio/cupón SOLO cuando el dato NO aparece aq
   }
 }
 
+// Sol answers within seconds of the customer's message (the webhook dies at
+// 60 s). A later "assistant" message is the owner writing by hand or an automated
+// follow-up: both are stored with the same role, and the coach used to grade
+// them as Sol ("Sync catalog", the owner's reply to Ali on 2026-12-20).
+const SOL_REPLY_WINDOW_MS = 90_000;
+
+export function labelThread(history: Message[]): string {
+  let lastUserAt: number | null = null;
+  return history
+    .map((m) => {
+      const at = Date.parse(m.created_at);
+      if (m.role === 'user') {
+        lastUserAt = at;
+        return `CLIENTE: ${m.content}`;
+      }
+      const isSol = lastUserAt === null || Number.isNaN(at) || at - lastUserAt <= SOL_REPLY_WINDOW_MS;
+      return `${isSol ? 'SOL' : 'OTRO'}: ${m.content}`;
+    })
+    .join('\n');
+}
+
+const squash = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** True when `quote` is really one of that speaker's messages (or part of one). */
+export function quoteIsReal(quote: string, thread: string, speaker: 'CLIENTE' | 'SOL'): boolean {
+  const q = squash(quote);
+  if (q.length < 2) return false;
+  return thread
+    .split(/\n(?=(?:CLIENTE|SOL|OTRO): )/)
+    .some((part) => part.startsWith(`${speaker}: `) && squash(part.slice(speaker.length + 2)).includes(q));
+}
+
 export async function reviewInteraction(
   history: Message[],
   meta: { customerName?: string | null; language?: string | null; channel?: string | null },
-  groundTruth?: string | null
+  groundTruth?: string | null,
+  /** The Tienda Cuba block Sol had in this chat; '' for a U.S. chat. */
+  cubaRules = ''
 ): Promise<InteractionReview | null> {
   const userMsgCount = history.filter((m) => m.role === 'user').length;
   if (userMsgCount < 2) return null;
 
-  const thread = history
-    .slice(-24)
-    .map((m) => `${m.role === 'user' ? 'CLIENTE' : 'SOL'}: ${m.content}`)
-    .join('\n');
+  const thread = labelThread(history.slice(-24));
+  const isCuba = cubaRules.length > 0;
 
   const prompt = `Eres coach de calidad de un equipo de ventas por WhatsApp. Evalúas a Sol (agente de Oiikon, estaciones de energía portátil) con las REGLAS DEL DUEÑO (2026-12-17): responder SOLO lo que el cliente preguntó, corto y con datos correctos; nada de extras que no pidió, nada de pregunta al final, nada de presión; y pasar a una persona a tiempo. La meta es que Sol se sienta HUMANA — cálida, natural, cortés sin exagerar — y que el cliente compre cuando ÉL quiera, no porque lo empujaron.
 
-Evalúa SOLO los mensajes de SOL (al cliente no se le evalúa). Puntúa cada dimensión de 1 a 5 (5 = nivel top seller):
+REGLAS VIGENTES DE SOL EN ESTE CHAT (son la única vara de medir; mandan sobre cualquier criterio general de abajo):
+<reglas>
+${SOL_STYLE_RULES}
+${cubaRules || 'Este chat es de la tienda de EE.UU.'}
+</reglas>
+Lo que estas reglas permiten o piden es CORRECTO y NUNCA baja la nota${isCuba ? ': en la PRIMERA respuesta a quien llega por un anuncio, presentarse como la asistente virtual y decir el producto anunciado con su precio y las provincias de entrega; dar el precio, la zona, el plazo y el costo de entrega de la Tienda Cuba, pedir el municipio como frase, y cerrar la PRIMERA respuesta con la pregunta permitida' : ': cerrar la PRIMERA respuesta con la pregunta corta permitida'}. Si una regla es más nueva que la conversación y ya corrige la falla, NO propongas ese aprendizaje: ya está resuelto.
+
+Evalúa SOLO los mensajes de SOL (al cliente no se le evalúa). Los mensajes marcados OTRO son de una persona del equipo o un recordatorio automático: úsalos como contexto, NO los evalúes ni saques aprendizajes de ellos. Puntúa cada dimensión de 1 a 5 (5 = nivel top seller):
 
 1. calidez_humana — Suena a persona real: saludo cálido, usa el nombre del cliente si lo sabe, refleja su tono, cortés sin exagerar (nada de "¡Perfecto!" o "¡Excelente pregunta!" en cada mensaje), máximo un emoji. 1-2 si suena a plantilla o a folleto.
 2. obsesion_cliente — Resolvió lo que el cliente NECESITABA, recomendó lo que le sirve (no lo más caro) y pidió un dato SOLO si hacía falta para responder lo que preguntó. Si preguntó el precio, se lo dio (no lo escondió detrás de una pregunta).
@@ -286,7 +336,7 @@ Además:
 - "what_worked": 1 oración, lo mejor que hizo Sol (cita o parafrasea).
 - "what_failed": 1 oración, la falla más importante ("" si no hubo).
 - "missed_opportunity": 1 oración con algo que el cliente PIDIÓ o NECESITABA y Sol no resolvió (un dato, el link cuando quiso comprar, una persona), o null. NO cuentes como oportunidad perdida no haber ofrecido algo que el cliente no pidió.
-- "candidate_learnings": 0-2 aprendizajes GENERALIZABLES para mejorar a Sol en TODAS las conversaciones futuras. Cada uno: { "directive": instrucción imperativa en español, máx 200 caracteres, accionable en cualquier conversación; "category": "apertura"|"descubrimiento"|"recomendacion"|"objeciones"|"cierre"|"tono"|"general"; "rationale": por qué, máx 120 caracteres }. Si la conversación no enseña nada nuevo, devuelve [].
+- "candidate_learnings": 0-2 aprendizajes GENERALIZABLES para mejorar a Sol en TODAS las conversaciones futuras. Cada uno: { "directive": instrucción imperativa en español, máx 200 caracteres, que NO repita ni contradiga las reglas vigentes; "category": "apertura"|"descubrimiento"|"recomendacion"|"objeciones"|"cierre"|"tono"|"general"; "rationale": por qué, máx 120 caracteres; "customer_said": copia EXACTA del mensaje del CLIENTE al que Sol respondió mal; "sol_said": copia EXACTA de la respuesta de SOL (si es larga, copia seguida de una parte); "better_reply": la respuesta corta que Sol debió dar, usando solo datos de las reglas o del chat; "scope": "all" si sirve en cualquier chat${isCuba ? ', "cuba" si solo sirve en chats de la Tienda Cuba' : ', "usa" si solo sirve en la tienda de EE.UU.'} }. Si la conversación no enseña nada nuevo, devuelve []: es lo normal.
 
 ${LEARNING_HARD_CONSTRAINTS}
 
@@ -303,7 +353,7 @@ Devuelve SOLO JSON válido con esta forma exacta:
   "what_worked": "...",
   "what_failed": "...",
   "missed_opportunity": "..." | null,
-  "candidate_learnings": [ { "directive": "...", "category": "...", "rationale": "..." } ]
+  "candidate_learnings": [ { "directive": "...", "category": "...", "rationale": "...", "customer_said": "...", "sol_said": "...", "better_reply": "...", "scope": "..." } ]
 }
 Sin markdown, sin explicación.`;
 
@@ -312,7 +362,7 @@ Sin markdown, sin explicación.`;
       {
       ...thinkingOff(REVIEW_MODEL),
         model: REVIEW_MODEL,
-        max_tokens: 900,
+        max_tokens: 2500,
         messages: [{ role: 'user', content: prompt }],
       },
       { timeout: REVIEW_TIMEOUT_MS }
@@ -343,8 +393,16 @@ Sin markdown, sin explicación.`;
           ? c.category
           : 'general',
         rationale: typeof c.rationale === 'string' ? c.rationale.trim().slice(0, 160) : '',
+        customer_said: String(c.customer_said ?? '').trim().slice(0, 600),
+        sol_said: String(c.sol_said ?? '').trim().slice(0, 900),
+        better_reply: String(c.better_reply ?? '').trim().slice(0, 900),
+        scope: (isCuba
+          ? c.scope === 'all' ? 'all' : 'cuba'
+          : c.scope === 'all' ? 'all' : 'usa') as LearningScope,
       }))
-      .filter((c) => !violatesHardRules(c.directive))
+      // No evidence, no lesson: both quotes must exist in this chat.
+      .filter((c) => c.better_reply && quoteIsReal(c.customer_said, thread, 'CLIENTE') && quoteIsReal(c.sol_said, thread, 'SOL'))
+      .filter((c) => !violatesHardRules(c.directive, c.scope))
       .slice(0, 2);
 
     return {
@@ -366,213 +424,136 @@ Sin markdown, sin explicación.`;
 }
 
 // ------------------------------------------------------------
-// 2) Consolidation — today's candidates + existing directives → the
-//    single bounded set of active learnings Sol will actually follow.
+// 2) One proposal a day, for the owner to approve. The old step rewrote the
+//    whole list of active lessons in one answer and saved nothing on 2026-12-20
+//    and 12-21 without leaving a trace. This one only returns an index.
 // ------------------------------------------------------------
 
-export interface ConsolidatedLearning {
-  id: string | null; // existing sol_learnings.id when kept, null when new
-  directive: string;
-  category: string;
-  rationale: string;
-  reinforced: boolean;
+export type ProposalOutcome =
+  | { result: 'proposed'; candidate: CandidateLearning }
+  | { result: 'nothing_new' }
+  | { result: 'failed'; error: string };
+
+/** Reads the model's {"pick": n|null}. Exported for unit testing. */
+export function parsePick(text: string, count: number): number | null {
+  // The model may reason before answering, so the LAST {"pick": …} is the answer.
+  const answer = [...text.matchAll(/\{\s*"pick"\s*:\s*(null|\d+)\s*\}/g)].pop()?.[1];
+  if (answer === undefined) throw new Error(`no pick in: ${text.slice(-200)}`);
+  if (answer === 'null') return null;
+  const n = Number(answer);
+  if (n < 1 || n > count) throw new Error(`pick out of range: ${n} of ${count}`);
+  return n - 1;
 }
 
-export async function consolidateLearnings(args: {
-  activeAuto: SolLearning[];
-  manual: SolLearning[];
+export async function pickProposal(args: {
   candidates: CandidateLearning[];
-  statsLine: string;
-}): Promise<ConsolidatedLearning[] | null> {
-  const existingBlock = args.activeAuto.length
-    ? args.activeAuto
-        .map(
-          (l) =>
-            `- id=${l.id} [${l.category}, reforzado x${l.times_reinforced}] ${l.directive}`
-        )
-        .join('\n')
-    : '(ninguno)';
+  /** Every earlier lesson, whatever its status: none is proposed twice. */
+  known: Array<Pick<SolLearning, 'directive' | 'status'>>;
+  cubaRules: string;
+}): Promise<ProposalOutcome> {
+  if (args.candidates.length === 0) return { result: 'nothing_new' };
+  const prompt = `Eres el editor del coaching de Sol, agente de ventas por chat de Oiikon. De los candidatos de hoy eliges COMO MÁXIMO UNO para que el dueño lo apruebe.
 
-  const manualBlock = args.manual.length
-    ? args.manual.map((l) => `- ${l.directive}`).join('\n')
-    : '(ninguno)';
+REGLAS VIGENTES DE SOL:
+<reglas>
+${SOL_STYLE_RULES}
+${args.cubaRules}
+</reglas>
 
-  const candidatesBlock = args.candidates.length
-    ? args.candidates.map((c) => `- [${c.category}] ${c.directive} (${c.rationale})`).join('\n')
-    : '(ninguno)';
+APRENDIZAJES ANTERIORES (activos, rechazados o retirados; no los repitas ni con otras palabras):
+${args.known.map((k) => `- [${k.status}] ${k.directive}`).join('\n') || '(ninguno)'}
 
-  const prompt = `Eres el editor del manual de coaching de Sol, un agente de ventas por WhatsApp (Oiikon, estaciones de energía). Mantienes una lista CORTA de directivas de comportamiento que se inyectan en el prompt de Sol todos los días. Mentalidad: REGLAS DEL DUEÑO (2026-12-17) — responder solo lo que el cliente preguntó, corto, correcto, sin pregunta al final, sin presión, y pasar a una persona a tiempo; trato humano. RETIRA cualquier directiva existente que contradiga estas reglas.
+CANDIDATOS DE HOY:
+${args.candidates.map((c, i) => `${i + 1}. [${c.scope}] ${c.directive}\n   Cliente: ${c.customer_said}\n   Sol: ${c.sol_said}\n   Mejor: ${c.better_reply}`).join('\n')}
 
-Hoy: ${args.statsLine}
-
-DIRECTIVAS AUTOMÁTICAS ACTIVAS (puedes mantener, refinar, fusionar o retirar):
-${existingBlock}
-
-COACHING MANUAL DEL OPERADOR (contexto — NO las edites ni las repitas en tu salida):
-${manualBlock}
-
-CANDIDATOS NUEVOS de las evaluaciones de hoy:
-${candidatesBlock}
-
-Tu trabajo: devolver la lista final de directivas automáticas activas (máximo ${MAX_ACTIVE_LEARNINGS}, idealmente 5-7).
-Reglas de edición:
-- MANTÉN una directiva existente con su mismo id y texto si sigue siendo valiosa (estabilidad > novedad). Marca "reinforced": true si los candidatos de hoy la respaldan.
-- FUSIONA candidatos que repiten una directiva existente (mejora levemente el texto solo si queda más claro y accionable).
-- AGREGA un candidato nuevo (id=null) solo si enseña algo que la lista no cubre.
-- RETIRA (simplemente no la incluyas) la directiva menos valiosa cuando la lista exceda el máximo.
-- No dupliques lo que ya dice el coaching manual del operador.
-- Cada directiva: imperativa, en español, ≤ 200 caracteres, aplicable a CUALQUIER conversación.
+Descarta el que repita o contradiga las reglas vigentes, el que ya esté resuelto por ellas, el que repita un aprendizaje anterior y el que tenga una respuesta "Mejor" con datos que no están en las reglas ni en el chat. De los que quedan, elige el que más ayude a que un cliente interesado llegue a comprar o reciba su respuesta; a igual utilidad, el que se repite en más chats. Si no queda ninguno, pick es null.
 
 ${LEARNING_HARD_CONSTRAINTS}
 
-Devuelve SOLO JSON válido:
-{ "learnings": [ { "id": "uuid-existente" | null, "directive": "...", "category": "apertura"|"descubrimiento"|"recomendacion"|"objeciones"|"cierre"|"tono"|"general", "rationale": "...", "reinforced": true|false } ] }
-Sin markdown, sin explicación.`;
-
+Revisa los candidatos en pocas palabras (máximo una línea por candidato) y termina SIEMPRE con esta última línea: { "pick": número del candidato | null }`;
   try {
     const response = await client.messages.create(
       {
-      ...thinkingOff(REVIEW_MODEL),
+        ...thinkingOff(REVIEW_MODEL),
         model: REVIEW_MODEL,
-        max_tokens: 1200,
+        max_tokens: 1500,
         messages: [{ role: 'user', content: prompt }],
       },
       { timeout: REVIEW_TIMEOUT_MS }
     );
-    const text = textOf(response);
-    const parsed = JSON.parse(cleanJsonText(text)) as {
-      learnings?: Array<Partial<ConsolidatedLearning>>;
-    };
-
-    const validIds = new Set(args.activeAuto.map((l) => l.id));
-    const seen = new Set<string>();
-    const out: ConsolidatedLearning[] = [];
-    for (const item of parsed.learnings ?? []) {
-      if (!item || typeof item.directive !== 'string') continue;
-      const directive = item.directive.trim().slice(0, 220);
-      if (!directive || violatesHardRules(directive)) continue;
-      const key = directive.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
-        id: typeof item.id === 'string' && validIds.has(item.id) ? item.id : null,
-        directive,
-        category: LEARNING_CATEGORIES.includes(item.category as LearningCategory)
-          ? (item.category as string)
-          : 'general',
-        rationale: typeof item.rationale === 'string' ? item.rationale.trim().slice(0, 160) : '',
-        reinforced: item.reinforced === true,
-      });
-      if (out.length >= MAX_ACTIVE_LEARNINGS) break;
-    }
-    return out;
+    const pick = parsePick(textOf(response), args.candidates.length);
+    return pick === null ? { result: 'nothing_new' } : { result: 'proposed', candidate: args.candidates[pick] };
   } catch (err) {
-    console.warn('[consolidateLearnings] failed:', err instanceof Error ? err.message : err);
-    return null;
+    const error = err instanceof Error ? err.message : String(err);
+    console.error('[pickProposal] failed:', error);
+    return { result: 'failed', error };
   }
 }
 
-/**
- * Persist a consolidation result: kept rows are updated, new rows inserted,
- * and active auto rows the consolidator dropped are retired. Manual rows are
- * never touched. Returns the number of active learnings after sync.
- */
-export async function syncLearnings(
-  activeAuto: SolLearning[],
-  consolidated: ConsolidatedLearning[]
-): Promise<number> {
-  const sb = createServiceClient();
-  const now = new Date().toISOString();
-  const keptIds = new Set(consolidated.filter((c) => c.id).map((c) => c.id as string));
-
-  for (const old of activeAuto) {
-    if (!keptIds.has(old.id)) {
-      await sb
-        .from('sol_learnings')
-        .update({ status: 'retired', updated_at: now })
-        .eq('id', old.id);
-    }
-  }
-
-  for (const item of consolidated) {
-    if (item.id) {
-      const prev = activeAuto.find((l) => l.id === item.id);
-      await sb
-        .from('sol_learnings')
-        .update({
-          directive: item.directive,
-          category: item.category,
-          rationale: item.rationale || prev?.rationale || null,
-          times_reinforced: (prev?.times_reinforced ?? 1) + (item.reinforced ? 1 : 0),
-          status: 'active',
-          updated_at: now,
-        })
-        .eq('id', item.id);
-    } else {
-      await sb.from('sol_learnings').insert({
-        directive: item.directive,
-        category: item.category,
-        rationale: item.rationale || null,
-        status: 'active',
-        source: 'auto',
-        times_reinforced: 1,
-      });
-    }
-  }
-
-  const { count } = await sb
-    .from('sol_learnings')
-    .select('id', { count: 'exact', head: true })
-    .eq('status', 'active');
-  return count ?? consolidated.length;
+/** Saves a lesson that waits for the owner. Sol does not read it. */
+export async function saveProposal(c: CandidateLearning): Promise<string | null> {
+  const { error } = await createServiceClient().from('sol_learnings').insert({
+    directive: c.directive,
+    category: c.category,
+    rationale: c.rationale || null,
+    status: 'proposed',
+    source: 'auto',
+    times_reinforced: 1,
+    scope: c.scope,
+    conversation_id: c.conversation_id ?? null,
+    customer_said: c.customer_said,
+    sol_said: c.sol_said,
+    better_reply: c.better_reply,
+  });
+  return error ? error.message : null;
 }
 
 // ------------------------------------------------------------
 // 3) Prompt injection — the block Sol reads on every reply.
 // ------------------------------------------------------------
 
-let _learningsCache: { value: string; fetchedAt: number } | null = null;
+type LearningRow = { directive: string; source: string; scope: LearningScope };
+let _learningsCache: { rows: LearningRow[]; fetchedAt: number } | null = null;
 const LEARNINGS_CACHE_TTL_MS = 10 * 60 * 1000;
 
-/**
- * Active learnings formatted as a prompt block, cached in-module for 10
- * minutes (learnings change ~once a day; don't pay a DB read per message).
- * Fails SOFT: any error (including the table not existing yet) returns ''
- * so Sol's reply path is never blocked by the learning loop.
- */
-export async function getLearnedBehaviorsBlock(): Promise<string> {
-  if (_learningsCache && Date.now() - _learningsCache.fetchedAt < LEARNINGS_CACHE_TTL_MS) {
-    return _learningsCache.value;
-  }
-  try {
-    const sb = createServiceClient();
-    const { data, error } = await sb
-      .from('sol_learnings')
-      .select('directive, source')
-      .eq('status', 'active')
-      .order('source', { ascending: false }) // manual first
-      .order('times_reinforced', { ascending: false })
-      .limit(MAX_ACTIVE_LEARNINGS + 4);
-    if (error) throw error;
-
-    const rows = (data ?? []).filter((r) => !violatesHardRules(r.directive));
-    const value = rows.length
-      ? [
-          '=== COACHING DE VENTAS APRENDIDO (de evaluaciones de conversaciones reales — aplícalo en cada respuesta) ===',
-          ...rows.slice(0, MAX_ACTIVE_LEARNINGS + 4).map((r) => `• ${r.directive}`),
-        ].join('\n')
-      : '';
-
-    _learningsCache = { value, fetchedAt: Date.now() };
-    return value;
-  } catch (err) {
-    console.warn('[getLearnedBehaviorsBlock] failed (soft):', err instanceof Error ? err.message : err);
-    _learningsCache = { value: '', fetchedAt: Date.now() };
-    return '';
-  }
+/** Lessons Sol reads in this kind of chat. Exported for unit testing. */
+export function learningsFor(rows: LearningRow[], store: 'cuba' | 'usa'): string {
+  const mine = rows.filter(
+    (r) => (r.scope === 'all' || r.scope === store) && !violatesHardRules(r.directive, r.scope)
+  );
+  if (!mine.length) return '';
+  return [
+    '=== COACHING DE VENTAS APRENDIDO (de evaluaciones de conversaciones reales — aplícalo en cada respuesta) ===',
+    ...mine.map((r) => `• ${r.directive}`),
+  ].join('\n');
 }
 
-/** Test/ops helper — drop the in-module cache (e.g. right after a sync). */
+/**
+ * Active (owner-approved) lessons as a prompt block, cached in-module for 10
+ * minutes. Fails SOFT: any error returns '' so Sol's reply path is never
+ * blocked by the learning loop.
+ */
+export async function getLearnedBehaviorsBlock(store: 'cuba' | 'usa'): Promise<string> {
+  if (!_learningsCache || Date.now() - _learningsCache.fetchedAt >= LEARNINGS_CACHE_TTL_MS) {
+    try {
+      const { data, error } = await createServiceClient()
+        .from('sol_learnings')
+        .select('directive, source, scope')
+        .eq('status', 'active')
+        .order('source', { ascending: false }) // manual first
+        .order('times_reinforced', { ascending: false })
+        .limit(MAX_ACTIVE_LEARNINGS);
+      if (error) throw new Error(error.message);
+      _learningsCache = { rows: (data ?? []) as LearningRow[], fetchedAt: Date.now() };
+    } catch (err) {
+      console.warn('[getLearnedBehaviorsBlock] failed (soft):', err instanceof Error ? err.message : err);
+      _learningsCache = { rows: [], fetchedAt: Date.now() };
+    }
+  }
+  return learningsFor(_learningsCache.rows, store);
+}
+
+/** Test/ops helper — drop the in-module cache (e.g. right after a change). */
 export function invalidateLearningsCache(): void {
   _learningsCache = null;
 }

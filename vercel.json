@@ -35,7 +35,7 @@
       "maxDuration": 60
     },
     "app/api/cron/sol-learning/route.ts": {
-      "maxDuration": 120
+      "maxDuration": 240
     },
     "app/api/cron/paylink-nudge/route.ts": {
       "maxDuration": 60

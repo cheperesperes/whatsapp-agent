@@ -256,10 +256,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       knownProductHint: deriveKnownProductHint({ history: historyWithoutLast }),
     });
 
-    // Learned coaching from the daily interaction-review loop (cached 10 min
-    // in-module; fails soft to '' so it can never block a reply).
-    const learnedBehaviors = await getLearnedBehaviorsBlock();
-
     // Order status: if the visitor typed an order number, load + verify it so
     // Sol answers "¿dónde está mi pedido?" herself instead of escalating.
     // Fails soft — a lookup error just means no order block this turn.
@@ -299,6 +295,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { onCubaPage }) : '';
     const cubaActive = cubaStoreBlock.length > 0;
+    // Owner-approved lessons for this kind of chat (cached 10 min; fails soft).
+    const learnedBehaviors = await getLearnedBehaviorsBlock(cubaActive ? 'cuba' : 'usa');
 
     // On a Tienda Cuba page the visitor often doesn't say "Cuba" ("¿cómo
     // pago?"). Tell the model where they are in the turn itself — the most

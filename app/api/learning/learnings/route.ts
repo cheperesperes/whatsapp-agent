@@ -4,14 +4,17 @@ import {
   violatesHardRules,
   invalidateLearningsCache,
   LEARNING_CATEGORIES,
+  MAX_ACTIVE_LEARNINGS,
   type LearningCategory,
+  type LearningScope,
 } from '@/lib/learning';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // Operator management of sol_learnings (session-protected by middleware).
-// POST = add manual coaching directive. PATCH = activate/retire a row.
+// POST = add manual coaching directive. PATCH = approve/reject a proposed
+// lesson (optionally with the owner's wording) or activate/retire a row.
 
 export async function POST(req: NextRequest) {
   let body: { directive?: string; category?: string };
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  let body: { id?: string; status?: string };
+  let body: { id?: string; status?: string; directive?: string };
   try {
     body = await req.json();
   } catch {
@@ -61,15 +64,45 @@ export async function PATCH(req: NextRequest) {
   }
 
   const id = (body.id ?? '').trim();
-  const status = body.status === 'retired' ? 'retired' : body.status === 'active' ? 'active' : null;
+  const status = ['active', 'retired', 'rejected'].includes(body.status ?? '') ? body.status! : null;
   if (!id || !status) {
-    return NextResponse.json({ error: 'id and status (active|retired) required' }, { status: 400 });
+    return NextResponse.json({ error: 'id and status (active|retired|rejected) required' }, { status: 400 });
   }
 
   const sb = createServiceClient();
+  const { data: row, error: readErr } = await sb
+    .from('sol_learnings')
+    .select('directive, scope')
+    .eq('id', id)
+    .maybeSingle();
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+  if (!row) return NextResponse.json({ error: 'learning not found' }, { status: 404 });
+
+  const directive = (body.directive ?? row.directive).trim().slice(0, 220);
+  if (status === 'active') {
+    if (directive.length < 10 || violatesHardRules(directive, row.scope as LearningScope)) {
+      return NextResponse.json(
+        { error: 'La lección es muy corta o toca precios, plazos, cupones o una regla de la casa.' },
+        { status: 400 }
+      );
+    }
+    const { count, error: countErr } = await sb
+      .from('sol_learnings')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'active');
+    if (countErr) return NextResponse.json({ error: countErr.message }, { status: 500 });
+    if ((count ?? 0) >= MAX_ACTIVE_LEARNINGS) {
+      return NextResponse.json(
+        { error: `Ya hay ${MAX_ACTIVE_LEARNINGS} lecciones activas. Retire una primero.` },
+        { status: 409 }
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
   const { error } = await sb
     .from('sol_learnings')
-    .update({ status, updated_at: new Date().toISOString() })
+    .update({ status, directive, decided_at: now, updated_at: now })
     .eq('id', id);
 
   if (error) {
