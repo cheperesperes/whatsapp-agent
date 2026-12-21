@@ -6,6 +6,8 @@ import {
   loadReviewGroundTruth,
   pickProposal,
   saveProposal,
+  summarizeQuestions,
+  type CustomerQuestion,
   type CandidateLearning,
   type SolLearning,
 } from '@/lib/learning';
@@ -134,6 +136,7 @@ export async function GET(req: NextRequest) {
   const scores: number[] = [];
   const allCandidates: CandidateLearning[] = [];
   const dryReviews: unknown[] = [];
+  const todayQuestions: Array<{ conversation_id: string; questions: CustomerQuestion[] }> = [];
 
   const CHUNK = 4;
   for (let i = 0; i < toReview.length; i += CHUNK) {
@@ -212,6 +215,7 @@ export async function GET(req: NextRequest) {
           }
 
           const candidates = review.candidate_learnings.map((c) => ({ ...c, conversation_id: conv.id }));
+          todayQuestions.push({ conversation_id: conv.id, questions: review.questions });
           if (dry) {
             reviewed++;
             scores.push(review.overall_score);
@@ -231,6 +235,7 @@ export async function GET(req: NextRequest) {
               what_failed: review.what_failed,
               missed_opportunity: review.missed_opportunity,
               candidate_learnings: review.candidate_learnings,
+              questions: review.questions,
               message_count: history.length,
               language,
               channel: conv.channel ?? 'whatsapp',
@@ -267,7 +272,16 @@ export async function GET(req: NextRequest) {
   } else if (!dry && known.some((l) => l.status === 'proposed')) {
     result = 'waiting_for_owner';
   } else {
+    const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const { data: earlier, error: qErr } = await sb
+      .from('sol_interaction_reviews')
+      .select('conversation_id, questions')
+      .gte('review_date', since30d)
+      .order('created_at', { ascending: false });
+    if (qErr) console.warn('[sol-learning] question history unavailable:', qErr.message);
+    const asked = summarizeQuestions([...todayQuestions, ...((earlier ?? []) as typeof todayQuestions)]);
     const outcome = await pickProposal({
+      asked,
       candidates: allCandidates,
       known,
       cubaRules: cubaFacts ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp' }) : '',
@@ -313,7 +327,9 @@ export async function GET(req: NextRequest) {
     error,
     // Chat text only for a signed-in user or the cron secret, never on an open preview.
     ...(access === 'signed' ? { proposal } : {}),
-    ...(dry && access === 'signed' ? { dry: true, reviews: dryReviews, candidates: allCandidates } : {}),
+    // Counts only: no customer text.
+    question_types: summarizeQuestions(todayQuestions).map(({ type, chats, not_answered }) => ({ type, chats, not_answered })),
+    ...(dry && access === 'signed' ? { dry: true, reviews: dryReviews, questions: summarizeQuestions(todayQuestions), candidates: allCandidates } : {}),
     duration_ms: Date.now() - startedAt,
   });
 }

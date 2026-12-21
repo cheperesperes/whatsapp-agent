@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol's coach grades with today's rules and proposes one lesson** (owner 2026-12-21). It graded with old rules (Cuba banned) and saved nothing on Dec 20-21. Now: same rules Sol follows, one lesson at a time, only the owner activates it, every run leaves a row in `sol_learning_runs`. (PR pending owner OK)
+- [ ] **Sol learns what customers ask** (owner 2026-12-21). The daily coach labels each question by type and whether Sol answered it; the dashboard shows the most asked, and the unresolved ones decide which lesson is proposed. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-21 — **Sol's coach grades with today's rules and proposes one lesson; only the owner activates it** (also: runs are logged, U.S. and Cuba lessons kept apart). (#425)
 - 2026-12-21 — **Owner alerts arrive outside the 24-hour WhatsApp window** (code live; the two Utility templates still need Meta's approval). (#424)
 - 2026-12-21 — **WhatsApp notice for every new paid order** (owner 2026-12-21). A cron texts the owner once per paid, non-test order, next to the store email. (#423)
 - 2026-12-21 — **Sol knows the panel data sheet and more EcoFlow models** (owner 2026-12-21). Waaree data-sheet facts in plain words; EcoFlow DELTA Pro, DELTA mini and RIVER 2 family added to the compatibility list. (#422)

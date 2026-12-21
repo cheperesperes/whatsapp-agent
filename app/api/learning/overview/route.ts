@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase';
-import type { ReviewDimensionId } from '@/lib/learning';
+import { summarizeQuestions, type CustomerQuestion, type ReviewDimensionId } from '@/lib/learning';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,7 +23,9 @@ export async function GET() {
 
   const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-  const [reviewsRes, learningsRes] = await Promise.all([
+  const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+  const [reviewsRes, learningsRes, questionsRes] = await Promise.all([
     sb
       .from('sol_interaction_reviews')
       .select(
@@ -37,10 +39,15 @@ export async function GET() {
       .order('status', { ascending: true }) // active before retired
       .order('updated_at', { ascending: false })
       .limit(60),
+    sb
+      .from('sol_interaction_reviews')
+      .select('conversation_id, questions')
+      .gte('review_date', since30d)
+      .order('created_at', { ascending: false }),
   ]);
 
-  if (reviewsRes.error || learningsRes.error) {
-    const msg = reviewsRes.error?.message ?? learningsRes.error?.message ?? 'unknown';
+  if (reviewsRes.error || learningsRes.error || questionsRes.error) {
+    const msg = reviewsRes.error?.message ?? learningsRes.error?.message ?? questionsRes.error?.message ?? 'unknown';
     const missing = /relation .* does not exist|Could not find/i.test(msg);
     return NextResponse.json(
       {
@@ -85,5 +92,8 @@ export async function GET() {
     },
     reviews,
     learnings: learningsRes.data ?? [],
+    questions: summarizeQuestions(
+      (questionsRes.data ?? []) as Array<{ conversation_id: string; questions: CustomerQuestion[] | null }>
+    ),
   });
 }
