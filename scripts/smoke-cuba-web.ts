@@ -71,6 +71,14 @@ check('block: the old euro sentence is gone', !block.includes('El cargo se hace 
 // Owner 2026-12-21: one answer to "where are you?".
 check('block: one identity answer — Oiikon, U.S., Florida, no physical store', block.includes('Somos Oiikon, una tienda en línea de Estados Unidos, con sede en Florida') && block.includes('No tenemos tienda física'));
 check('block: identity answer never names the city', !/Boca Raton/i.test(block));
+// Owner 2026-12-21: Sol knows the manufacturer data sheet and more EcoFlow models.
+check('block: data-sheet size and weight of the panel', block.includes('2,28 metros de largo por 1,13 de ancho') && block.includes('32,5 kilos'));
+check('block: working and maximum volts/amps', block.includes('44,3 voltios y 13,3 amperios') && block.includes('52,9 voltios y 14,05 amperios'));
+check('block: factory warranty is never quoted (grade B, final sale)', block.includes('NO las cites ni las prometas'));
+check('block: Sol does not send the data sheet file', block.includes('no mandes la ficha ni un PDF'));
+check('block: EcoFlow DELTA Pro works', block.includes('EcoFlow DELTA Pro: sí sirve'));
+check('block: EcoFlow RIVER 2 family must not be connected', block.includes('EcoFlow RIVER 2: NO sirve y no debe conectarlo') && block.includes('EcoFlow RIVER 2 Max y RIVER 2 Pro: NO sirven'));
+check('block: EcoFlow cable is MC4 to XT60 and not sold in the Cuba store', block.includes('MC4 a XT60') && block.includes('en la Tienda Cuba no lo vendemos'));
 // Owner 2026-12-21: a photo request gets the photo of the product under discussion.
 check('block: every product line carries its photo code', facts.items.every((it) => block.includes(`código de foto: ${it.sku}`)));
 check('block: photo only on request, of the exact Cuba product', block.includes('SOLO si el cliente pide una foto') && block.includes('Nunca mandes en un tema de Cuba la foto de un producto que no está en esa lista'));

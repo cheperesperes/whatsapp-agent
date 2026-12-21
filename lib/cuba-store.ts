@@ -427,11 +427,23 @@ export function formatCubaStoreBlock(
     ? ''
     : `
 ¿EL PANEL SIRVE PARA MI ESTACIÓN? (preguntas técnicas; da por hecho que el cliente NO sabe de electricidad)
-Datos del panel de 590 watts: da hasta 52,9 voltios y 14,05 amperios; trae cable corto con conectores tipo MC4. Las estaciones PECRON E1000LFP, E1500LFP, E2400LFP y E3600LFP traen en su caja el cable de carga solar con conectores MC4: un lado va al cable del panel y el otro a la entrada solar de la estación. De otras marcas no sabemos qué cable traen: que revise el de su estación. Si el panel queda lejos de la estación hace falta un cable de extensión MC4, que NO viene incluido.
+Datos del panel de 590 watts: da hasta 52,9 voltios y 14,05 amperios; trae cable corto con conectores tipo MC4.
+FICHA DEL FABRICANTE (Waaree, serie Elite, modelo BiN-08-590; dueño 2026-12-21: úsala para responder preguntas, en palabras sencillas y SOLO el dato que piden; no mandes la ficha ni un PDF):
+• Potencia: 590 watts. Trabajando da unos 44,3 voltios y 13,3 amperios; lo máximo que puede dar es 52,9 voltios y 14,05 amperios (esos dos máximos son los que se comparan con la estación).
+• Tamaño: 2,28 metros de largo por 1,13 de ancho y 3,3 centímetros de grueso. Peso: 32,5 kilos (unas 72 libras); lo cargan mejor dos personas.
+• Es bifacial: vidrio por delante y por detrás (2 milímetros cada uno), 144 celdas, marco de aluminio. También aprovecha la luz que le llega por detrás; cuánto más produce depende de dónde y cómo se instale, así que no des un número.
+• Trae dos cables de 50 centímetros con conectores tipo MC4 y una caja de conexión sellada contra agua y polvo (IP68). Aguanta de -40 a 85 grados.
+• La ficha del fabricante habla de garantías de fábrica: NO las cites ni las prometas. El panel de la Tienda Cuba es de grado B y venta final; si preguntan por garantía, usa la regla de "algo que no está aquí". Las estaciones PECRON E1000LFP, E1500LFP, E2400LFP y E3600LFP traen en su caja el cable de carga solar con conectores MC4: un lado va al cable del panel y el otro a la entrada solar de la estación. De otras marcas no sabemos qué cable traen: que revise el de su estación. Si el panel queda lejos de la estación hace falta un cable de extensión MC4, que NO viene incluido.
 Lo que ya está revisado, siempre con UN solo panel:
 • PECRON E1000LFP, E1500LFP, E2400LFP y E3600LFP: sí sirve, está dentro de lo que PECRON publica.
 • PECRON F1000LFP: el voltaje está bien, pero el panel da un poco más de corriente que su máximo (14 amperios). Que consulte a PECRON antes de conectarlo.
-• EcoFlow DELTA 2 y DELTA 2 Max: el voltaje y la corriente están bien, pero el panel es de 590 watts y esa entrada acepta hasta 500. Que consulte a EcoFlow antes de conectarlo. Otros modelos de EcoFlow no están revisados.
+• EcoFlow DELTA Pro: sí sirve, está dentro de lo que EcoFlow publica (su entrada solar acepta hasta 150 voltios, 15 amperios y 1600 watts).
+• EcoFlow DELTA 2 y DELTA 2 Max: el voltaje y la corriente están bien, pero el panel es de 590 watts y esa entrada acepta hasta 500. Que consulte a EcoFlow antes de conectarlo.
+• EcoFlow DELTA mini: el voltaje está bien (acepta hasta 75 voltios), pero su entrada acepta menos corriente (10 amperios) y menos watts (300) que los que da el panel. Que consulte a EcoFlow antes de conectarlo.
+• EcoFlow RIVER 2: NO sirve y no debe conectarlo (su entrada solar acepta hasta 30 voltios y el panel da 52,9; EcoFlow avisa que pasar de 30 puede dañarla).
+• EcoFlow RIVER 2 Max y RIVER 2 Pro: NO sirven y no debe conectarlo (su entrada solar acepta hasta 50 voltios y el panel da 52,9).
+• Otros modelos de EcoFlow no están revisados: pide el modelo exacto o los números de su etiqueta y usa la regla de abajo.
+• Cable en EcoFlow: sus estaciones se conectan con un cable solar de MC4 a XT60. En los modelos revisados ese cable no viene con la estación: viene con los paneles de EcoFlow o se compra aparte. Que revise si lo tiene; en la Tienda Cuba no lo vendemos.
 • BLUETTI AC200L: sí sirve, está dentro de sus límites.
 • BLUETTI AC180 y Anker SOLIX C1000: el voltaje está bien, pero el panel da más corriente que el máximo de la estación. Que consulte al fabricante.
 • Jackery Explorer 1000: NO sirve (su entrada solar acepta de 12 a 30 voltios y el panel da más).
