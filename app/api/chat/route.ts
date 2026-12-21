@@ -47,6 +47,7 @@ import {
   upsertLeadScore,
   countRecentUserMessagesFromPhone,
 } from '@/lib/supabase';
+import { getSolPhotos } from '@/lib/sol-photos';
 import {
   generateSolResponse,
   extractCustomerFacts,
@@ -534,7 +535,7 @@ async function resolveImages(skus: string[]): Promise<ChatImage[]> {
   const out: ChatImage[] = [];
   for (const sku of skus) {
     try {
-      const urls = await getProductImages(sku, 1);
+      const urls = await getSolPhotos(sku, 1);
       if (urls[0]) out.push({ sku, url: urls[0] });
     } catch (err) {
       console.warn(`[chat] resolveImages failed for ${sku}:`, err);

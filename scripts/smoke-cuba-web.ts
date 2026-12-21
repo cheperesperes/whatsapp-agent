@@ -74,6 +74,7 @@ check('block: identity answer never names the city', !/Boca Raton/i.test(block))
 // Owner 2026-12-21: a photo request gets the photo of the product under discussion.
 check('block: every product line carries its photo code', facts.items.every((it) => block.includes(`código de foto: ${it.sku}`)));
 check('block: photo only on request, of the exact Cuba product', block.includes('SOLO si el cliente pide una foto') && block.includes('Nunca mandes en un tema de Cuba la foto de un producto que no está en esa lista'));
+check('block: real photos are named only for the Waaree panel', block.includes('aquí tiene fotos reales del panel Waaree Elite de 590 watts') && block.includes('nunca "foto real"'));
 check('block: no promise that the delivered product looks like the photo', block.includes('No digas que es "el mismo que se entrega"'));
 check('web block: identity answer ends at the store link, no phone in it', block.includes('Puede ver la tienda aquí 👉 https://www.oiikon.com/cuba."'));
 check('block: no Zelle offer when disabled', !block.includes('pagar con Zelle'));
