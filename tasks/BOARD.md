@@ -22,13 +22,14 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **WhatsApp notice for every new paid order** (owner 2026-12-21: "can we arrange a WhatsApp text as well?"). A cron texts the owner once per paid, non-test order, next to the store email. (PR pending owner OK)
+- [ ] **Owner alerts arrive outside the 24-hour WhatsApp window** (owner 2026-12-21: chose the permanent fix). Two Utility templates submitted to Meta; when Meta rejects an order notice or hand-off alert for the 24-hour rule, Sol sends the matching template once. (PR pending owner OK; templates in review at Meta)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
 <!-- Move finished cards here, newest first. Date them. -->
+- 2026-12-21 — **WhatsApp notice for every new paid order** (owner 2026-12-21). A cron texts the owner once per paid, non-test order, next to the store email. (#423)
 - 2026-12-21 — **Sol knows the panel data sheet and more EcoFlow models** (owner 2026-12-21). Waaree data-sheet facts in plain words; EcoFlow DELTA Pro, DELTA mini and RIVER 2 family added to the compatibility list. (#422)
 - 2026-12-21 — **Cuba chats: real photos of the right product** (owner 2026-12-21). On request, Sol sends the three real warehouse photos of the Waaree panel; other Cuba products get their catalog photo. (#421)
 - 2026-12-21 — **One answer to "where are you located?"** (owner 2026-12-21: two customers got two different answers). Sol always says Oiikon, online store in the U.S., based in Florida, no physical store, with the website and the customer line. (#420)
