@@ -541,6 +541,119 @@ export function cubaSafeLinks(reply: string, facts: CubaStoreFacts | null): { te
   return { text, rewritten };
 }
 
+const US_PLACE = String.raw`(?:the\s+)?(?:u\.?s\.?a?\.?|ee\.?\s?uu\.?|united\s+states|estados\s+unidos)`;
+const US_STATE = String.raw`(?:alabama|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new\s+hampshire|new\s+jersey|nueva\s+jersey|new\s+mexico|nuevo\s+m[eé]xico|new\s+york|nueva\s+york|north\s+carolina|carolina\s+del\s+norte|south\s+carolina|carolina\s+del\s+sur|north\s+dakota|south\s+dakota|ohio|oklahoma|oregon|pennsylvania|pensilvania|rhode\s+island|tennessee|texas|tejas|utah|vermont|virginia|washington|wisconsin|wyoming)`;
+/** The customer says the equipment itself goes to a U.S. address. "Vivo en
+ * Miami" does NOT count: most Tienda Cuba buyers live in the U.S. */
+const US_DELIVERY_RE = new RegExp(
+  String.raw`\b(?:ship\w*|deliver\w*|send|env[ií]\w*|entreg\w*|recib\w*|mand\w*)\b[^.!?\n]{0,30}\b(?:to|in|a|en|para)\s+(?:${US_PLACE}|${US_STATE})(?![a-z])` +
+    String.raw`|\b(?:es|son|lo\s+quiero|la\s+quiero|it'?s|its)\s+(?:para|for)\s+(?:(?:usar(?:lo|la)?|use|aqu[ií]|here)\s+)?(?:(?:en|in)\s+)?${US_PLACE}(?![a-z])` +
+    String.raw`|\b(?:para|for)\s+(?:mi|my)\s+(?:casa|van|rv|camper|bote|finca|house|home|boat|farm)\b[^.!?\n]{0,25}\b(?:en|in|aqu[ií]|here)\b[^.!?\n]{0,12}(?:${US_PLACE}|${US_STATE})(?![a-z])`,
+  'i'
+);
+const US_ANSWER_RE = new RegExp(String.raw`(?:^|[^a-z])(?:${US_PLACE}|${US_STATE})(?![a-z])`, 'i');
+/** Sol asked where the equipment would go (U.S. or Cuba, or which state). */
+const ASKED_WHERE_RE = /(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)[^?\n]*\b(?:cuba|estado|recib\w+)|\bcuba\b[^?\n]*(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)|qu[eé] estado|(?:which|what) (?:u\.s\. )?state/i;
+
+/** Short answers that only mean "the U.S." right after Sol asked U.S. or Cuba. */
+const ASKED_US_OR_CUBA_RE = /(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)[^?\n]*\bcuba\b|\bcuba\b[^?\n]*(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)/i;
+const HOME_ANSWER_RE = /\b(?:mi\s+casa|aqu[ií](?![a-záéíóúñ])|my\s+(?:house|home)\b|for\s+me\b|here\b)|\bpara\s+m[ií]\s*(?:$|[.,!?])/i;
+
+/**
+ * True when the customer's LATEST word about the destination is a U.S.
+ * address. Only then may a chat with Cuba context carry U.S.-store links
+ * (owner rule: Stripe never gets a Cuba-related order). Any later mention of
+ * Cuba turns it off again. When in doubt: false.
+ */
+export function wantsUsDelivery(history: Array<{ role: string; content: string | null }>): boolean {
+  let us = false;
+  let lastSol = '';
+  for (const m of history) {
+    const t = m.content ?? '';
+    if (m.role !== 'user') { lastSol = t; continue; }
+    if (CUBA_CONTEXT_RE.test(t)) us = false;
+    else if (US_DELIVERY_RE.test(t) || (ASKED_WHERE_RE.test(lastSol) && US_ANSWER_RE.test(t)) || (ASKED_US_OR_CUBA_RE.test(lastSol) && HOME_ANSWER_RE.test(t.trim()))) us = true;
+  }
+  return us;
+}
+
+/** Added after the Tienda Cuba block once the customer said the equipment
+ * goes to a U.S. address (wantsUsDelivery). It wins over the block. */
+export const US_DELIVERY_DIRECTIVE = `
+
+=== DESTINO CONFIRMADO: EE.UU. (manda sobre todo el bloque TIENDA CUBA de arriba) ===
+El cliente ya dijo que el equipo va a una dirección en EE.UU. Desde ahora usa SOLO la tienda de EE.UU.: precio, disponibilidad y link del CATÁLOGO ACTUAL DE OIIKON, con envío gratis a los 48 estados contiguos. NO des precios, plazos, entregas ni links de la Tienda Cuba, no le preguntes por provincias ni municipios, y no vuelvas a preguntarle si es para Cuba. El panel Waaree es solo de la Tienda Cuba y no se envía a EE.UU. Si más adelante dice que es para Cuba, vuelve al bloque TIENDA CUBA.`;
+
+const amountRe = (n: number) => {
+  const whole = Math.trunc(n);
+  const cents = Math.round((n - whole) * 100);
+  const w = whole >= 1000 ? `${Math.trunc(whole / 1000)},?${String(whole % 1000).padStart(3, '0')}` : String(whole);
+  return new RegExp(String.raw`\$\s?${w}${cents ? String.raw`\.${String(cents).padStart(2, '0')}` : String.raw`(?:\.00)?`}(?![\d]|[.,]\d)`, 'g');
+};
+const STORE_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/(?:product|producto|carrito|cart|pagar|checkout|catalogo|catalog|cuba)\b[^\s)\]]*/gi;
+const FREE_US_SHIPPING_RE = /env[ií]\w*\s+(?:es\s+)?(?:gratis|gratuito)|gratis\s+(?:en|a|dentro de)\s+(?:todo\s+)?(?:ee|estados|usa)|free\s+(?:u\.?s\.?a?\.?\s+)?shipping|ship\w*\s+free/i;
+
+export type UsProduct = { sku: string; slug?: string | null; price: number; sellable: boolean };
+
+/**
+ * One store per message (owner 2026-12-23). A Cuba-ad customer asked for
+ * models, Sol wrote U.S. prices with free U.S. shipping, and cubaSafeLinks
+ * then turned the links into Tienda Cuba pages, where the price is another.
+ *  - U.S. delivery stated by the customer: U.S. links stay, and a Cuba link
+ *    next to a U.S. price becomes the U.S. link.
+ *  - Not stated, but the reply is a U.S. offer: no link goes out; Sol asks for
+ *    U.S. or Cuba. Nothing related to Cuba can reach Stripe this way.
+ *  - Otherwise: Tienda Cuba links, with the Tienda Cuba price.
+ */
+export function oneStorePerReply(
+  reply: string,
+  facts: CubaStoreFacts | null,
+  usProducts: UsProduct[],
+  usDelivery: boolean,
+  lang: 'es' | 'en' = 'es'
+): { text: string; action: 'none' | 'kept_us' | 'held_links' | 'cuba_links' | 'cuba_price' } {
+  const items = facts?.items ?? [];
+  const usOf = (sku: string) => usProducts.find((p) => p.sku.toUpperCase() === sku.toUpperCase());
+  const has = (n: number) => amountRe(n).test(reply);
+  // Products quoted at the U.S. price only.
+  const usPriced = items.filter((it) => {
+    const us = usOf(it.sku);
+    return !!us && us.price !== it.cubaPrice && has(us.price) && !has(it.cubaPrice);
+  });
+
+  if (usDelivery) {
+    let text = reply;
+    for (const it of usPriced) {
+      const us = usOf(it.sku)!;
+      if (us.sellable && us.slug && it.url !== CUBA_STORE_URL) text = text.split(it.url).join(`https://oiikon.com/product/${us.slug}`);
+    }
+    return { text, action: text === reply ? 'none' : 'kept_us' };
+  }
+
+  const linked = (reply.match(STORE_LINK_RE) ?? []).map((l) => l.toLowerCase());
+  const usLinks = linked.filter((l) => !/oiikon\.com\/cuba\b/.test(l));
+  const linkedUsPriced = usPriced.filter((it) => linked.some((l) => l.includes(it.sku.toLowerCase()) || (it.url !== CUBA_STORE_URL && l.startsWith(it.url.toLowerCase()))));
+  const freeShipping = FREE_US_SHIPPING_RE.test(reply.replace(STORE_LINK_RE, ''));
+  if (freeShipping && (usLinks.length > 0 || linkedUsPriced.length > 0)) {
+    const ask = lang === 'en'
+      ? "Tell me if it's for your home in the USA or for someone in Cuba, and I'll send you the right link."
+      : 'Dígame si es para su casa en EE.UU. o para alguien en Cuba y le paso el link correcto.';
+    const text = reply
+      .split('\n')
+      .map((line) => line.replace(STORE_LINK_RE, '').replace(/👉\s*$/u, '').trimEnd())
+      .filter((line, i, all) => line.trim() || !reply.split('\n')[i].trim() || all.length === 1)
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return { text: `${text}\n\n${ask}`.trim(), action: 'held_links' };
+  }
+
+  const safe = cubaSafeLinks(reply, facts);
+  let text = safe.text;
+  for (const it of linkedUsPriced) text = text.replace(amountRe(usOf(it.sku)!.price), () => money(it.cubaPrice));
+  return { text, action: linkedUsPriced.length ? 'cuba_price' : safe.rewritten ? 'cuba_links' : 'none' };
+}
+
 /**
  * "Website only no WhatsApp for Cuba": drop any sentence that points a Cuba
  * conversation to WhatsApp or a phone number. Returns the cleaned text and

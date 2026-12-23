@@ -15,6 +15,7 @@ import {
   getConversationByPhone,
   loadAgentCatalog,
   restockableSkus,
+  usProductsFor,
   formatProductCatalogForPrompt,
   loadActiveOffers,
   loadProductCosts,
@@ -103,7 +104,9 @@ import {
   formatCubaArrivalDirective,
   loadCubaStoreFacts,
   formatCubaStoreBlock,
-  cubaSafeLinks,
+  oneStorePerReply,
+  wantsUsDelivery,
+  US_DELIVERY_DIRECTIVE,
   cubaSellableSkus,
   enforceCubaBusinessRule,
   stripInCubaStockClaims,
@@ -1043,8 +1046,9 @@ async function processWebhookLocked(
       }
       if (!cubaFacts) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} Cuba topic but store facts unavailable — USA-only filter stays on`);
     }
+    const usDelivery = wantsUsDelivery(history);
     const cubaStoreBlock = cubaFacts
-      ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp', fromCubaAd: cubaAdChat })
+      ? formatCubaStoreBlock(cubaFacts, { channel: 'whatsapp', fromCubaAd: cubaAdChat }) + (usDelivery ? US_DELIVERY_DIRECTIVE : '')
       : '';
     const cubaActive = cubaStoreBlock.length > 0;
     // Owner-approved lessons for this kind of chat (cached 10 min; fails soft).
@@ -1202,8 +1206,8 @@ async function processWebhookLocked(
 
     // ── Tienda Cuba guards (same as the website chat, minus the WhatsApp strip) ──
     if (cubaActive) {
-      const links = cubaSafeLinks(cleanMessage, cubaFacts);
-      if (links.rewritten > 0) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
+      const links = oneStorePerReply(cleanMessage, cubaFacts, usProductsFor(products), usDelivery, 'es');
+      if (links.action !== 'none') console.warn(`[WEBHOOK][cuba] conv=${conversation.id} one store per reply: ${links.action}`);
       cleanMessage = links.text;
       const stock = stripInCubaStockClaims(cleanMessage);
       if (stock.removed) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} removed "ya está en Cuba" phrasing`);
