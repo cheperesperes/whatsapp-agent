@@ -557,7 +557,7 @@ const ASKED_WHERE_RE = /(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)[^?\n]*\b(?:cuba
 
 /** Short answers that only mean "the U.S." right after Sol asked U.S. or Cuba. */
 const ASKED_US_OR_CUBA_RE = /(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)[^?\n]*\bcuba\b|\bcuba\b[^?\n]*(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)/i;
-const HOME_ANSWER_RE = /\b(?:mi\s+casa|para\s+m[ií](?![a-záéíóúñ])|aqu[ií]|my\s+(?:house|home)|for\s+me|here)\b|\bpara\s+m[ií]$/i;
+const HOME_ANSWER_RE = /\b(?:mi\s+casa|aqu[ií](?![a-záéíóúñ])|my\s+(?:house|home)\b|for\s+me\b|here\b)|\bpara\s+m[ií]\s*(?:$|[.,!?])/i;
 
 /**
  * True when the customer's LATEST word about the destination is a U.S.
