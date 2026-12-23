@@ -14,6 +14,7 @@ import {
   deescalateConversation,
   getConversationByPhone,
   loadAgentCatalog,
+  restockableSkus,
   formatProductCatalogForPrompt,
   loadActiveOffers,
   loadProductCosts,
@@ -1107,7 +1108,7 @@ async function processWebhookLocked(
           channel: 'whatsapp',
           conversationId: conversation.id,
           contact: senderPhone,
-          validSkus: new Set(products.map((p) => p.sku.toUpperCase())),
+          validSkus: restockableSkus(products),
         }).then((n) => {
           if (n > 0) console.log(`[WEBHOOK] restock interest recorded ${senderPhone} conv=${conversation.id}: ${restock.skus.join(',')}`);
         }).catch((err) => console.warn('[WEBHOOK] restock interest failed:', err))

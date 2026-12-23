@@ -640,6 +640,16 @@ export function isRetiredProduct(
   return meta.availability === 'out_of_stock' || meta.availability === 'discontinued';
 }
 
+/** The owner discontinued it (products.availability_status). It will not come back. Pure. */
+export function isDiscontinued(p: AgentProduct): boolean {
+  return (p as AgentProduct & { availability_status?: string | null }).availability_status === 'discontinued';
+}
+
+/** SKUs a customer can be put on the back-in-stock list for: never a discontinued one. Pure. */
+export function restockableSkus(products: AgentProduct[]): Set<string> {
+  return new Set(products.filter((p) => !isDiscontinued(p)).map((p) => p.sku.toUpperCase()));
+}
+
 export async function loadAgentCatalog(): Promise<AgentProduct[]> {
   const supabase = createServiceClient();
 
@@ -836,8 +846,10 @@ export function formatProductCatalogForPrompt(products: AgentProduct[]): string 
         : ' NO prometas fecha exacta — di "se lo enviamos apenas regrese".';
       const oosTag = p.in_stock
         ? ''
-        : isPreOrder
-          ? ` 🛒 PRE-ORDEN — disponible por reserva; se envía apenas regrese al stock. Preséntalo con normalidad y DA el link del producto (el cliente reserva pagando en el checkout seguro; reembolso completo en cualquier momento antes de que se envíe).${preOrderDateRule} NO es "agotado".`
+        : isDiscontinued(p)
+          ? ' 🚫 DESCONTINUADO — ya no se vende y NO va a regresar. No lo ofrezcas ni des link. Si preguntan por él, dilo claro ("ese modelo está descontinuado") y nombra el equipo EN STOCK más parecido. NUNCA digas "agotado", "agotado por ahora" ni "regresa", y NO ofrezcas avisar cuando vuelva.'
+          : isPreOrder
+          ? ` 🛒 PRE-ORDEN — disponible por reserva; se envía apenas regrese al stock. Preséntalo con normalidad, di SIEMPRE que es preorden al recomendarlo o dar su precio, y DA el link del producto (el cliente reserva pagando en el checkout seguro; reembolso completo en cualquier momento antes de que se envíe).${preOrderDateRule} NO es "agotado".`
           : SPECIAL_ORDER_CATEGORIES.has(p.category)
             ? ' 🔧 POR ENCARGO (no en stock) — puedes asesorarlo y dimensionarlo con normalidad; es un pedido especial que traemos del proveedor. NO des link de pago ni prometas fecha exacta de entrega. Captura la necesidad (carga, ciudad, uso) y escala con [HANDOFF: pedido por encargo — SKU + necesidad] para que el especialista cotice (tiempo + flete) y gestione el anticipo.'
             : ' ⛔ AGOTADO TEMPORALMENTE — no lo vendas ni des link de pago; informa con honestidad, ofrece la alternativa en stock más cercana y pregunta si quiere que le avisemos cuando regrese';
