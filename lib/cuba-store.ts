@@ -573,6 +573,13 @@ export function wantsUsDelivery(history: Array<{ role: string; content: string |
   return us;
 }
 
+/** Added after the Tienda Cuba block once the customer said the equipment
+ * goes to a U.S. address (wantsUsDelivery). It wins over the block. */
+export const US_DELIVERY_DIRECTIVE = `
+
+=== DESTINO CONFIRMADO: EE.UU. (manda sobre todo el bloque TIENDA CUBA de arriba) ===
+El cliente ya dijo que el equipo va a una dirección en EE.UU. Desde ahora usa SOLO la tienda de EE.UU.: precio, disponibilidad y link del CATÁLOGO ACTUAL DE OIIKON, con envío gratis a los 48 estados contiguos. NO des precios, plazos, entregas ni links de la Tienda Cuba, no le preguntes por provincias ni municipios, y no vuelvas a preguntarle si es para Cuba. El panel Waaree es solo de la Tienda Cuba y no se envía a EE.UU. Si más adelante dice que es para Cuba, vuelve al bloque TIENDA CUBA.`;
+
 const amountRe = (n: number) => {
   const whole = Math.trunc(n);
   const cents = Math.round((n - whole) * 100);

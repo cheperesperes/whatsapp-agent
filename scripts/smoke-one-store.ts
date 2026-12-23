@@ -75,6 +75,12 @@ const f = (t: string) => validateSolReply(t, []).text;
 check('"le dejamos el equipo gratis" is fixed', f('Si usted vive en EE.UU., le dejamos el equipo gratis en su dirección aquí.') === 'Si usted vive en EE.UU., le dejamos el equipo con envío gratis en su dirección aquí.');
 for (const t of ['El envío es gratis en EE.UU.', 'No tenemos equipos gratis.', 'El premio del sorteo es una estación gratis.', 'El equipo con envío gratis cuesta $329.']) check(`untouched: ${t}`, f(t) === t, f(t));
 
+// Sol is told the destination in both channels.
+for (const r of ['app/api/webhook/route.ts', 'app/api/chat/route.ts']) {
+  const src = readFileSync(r, 'utf8');
+  check(`${r}: U.S. destination directive + link check`, src.includes('(usDelivery ? US_DELIVERY_DIRECTIVE') && src.includes('usProductsFor(products), usDelivery,'));
+}
+
 // Rankings.
 const prompt = readFileSync('AGENT_PROMPT.md', 'utf8');
 check('the menu no longer says "los más pedidos"', !prompt.includes('Estos son los más pedidos'));

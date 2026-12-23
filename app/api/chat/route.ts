@@ -80,6 +80,7 @@ import {
   formatCubaStoreBlock,
   oneStorePerReply,
   wantsUsDelivery,
+  US_DELIVERY_DIRECTIVE,
   stripWhatsAppForCuba,
   cubaSellableSkus,
   enforceCubaBusinessRule,
@@ -296,7 +297,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       await storeMessage(conversation.id, 'assistant', unavailable, false);
       return jsonWithCors(request, { reply: unavailable, images: [], handoff: null });
     }
-    const cubaStoreBlock = cubaFacts ? formatCubaStoreBlock(cubaFacts, { onCubaPage }) : '';
+    const usDelivery = wantsUsDelivery(history);
+    const cubaStoreBlock = cubaFacts
+      ? formatCubaStoreBlock(cubaFacts, { onCubaPage }) + (usDelivery ? US_DELIVERY_DIRECTIVE : '')
+      : '';
     const cubaActive = cubaStoreBlock.length > 0;
     // Owner-approved lessons for this kind of chat (cached 10 min; fails soft).
     const learnedBehaviors = await getLearnedBehaviorsBlock(cubaActive ? 'cuba' : 'usa');
@@ -304,7 +308,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // On a Tienda Cuba page the visitor often doesn't say "Cuba" ("¿cómo
     // pago?"). Tell the model where they are in the turn itself — the most
     // reliable place — without changing what is stored as their message.
-    const modelMessage = onCubaPage
+    const modelMessage = onCubaPage && !usDelivery
       ? `[Contexto: el visitante escribe desde una página de la Tienda Cuba (oiikon.com/cuba).]\n${message}`
       : message;
 
@@ -364,7 +368,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // cancelled when the request is a business/resale decline.
     let handoffReason = rawHandoffReason;
     if (cubaActive) {
-      const links = oneStorePerReply(rawCleanText, cubaFacts, usProductsFor(products), wantsUsDelivery(history), detectedLang === 'en' ? 'en' : 'es');
+      const links = oneStorePerReply(rawCleanText, cubaFacts, usProductsFor(products), usDelivery, detectedLang === 'en' ? 'en' : 'es');
       if (links.action !== 'none') console.warn(`[chat][cuba] conv=${conversation.id} one store per reply: ${links.action}`);
       // Owner 2026-12-17: a Tienda Cuba hand-off on the website alerts the
       // operator and gives the customer (561) 698-8477 on WhatsApp. Only the
