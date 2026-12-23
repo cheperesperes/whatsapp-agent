@@ -30,12 +30,15 @@ const u = (content: string) => ({ role: 'user', content });
 const s = (content: string) => ({ role: 'assistant', content });
 
 // Where does it go?
+const ASK = 'Dígame si es para su casa en EE.UU. o para alguien en Cuba y le paso el link correcto.';
 const yes: Array<[string, Parameters<typeof wantsUsDelivery>[0]]> = [
   ['Shipping to the USA', [s('Is it for Havana or another province?'), u('Good morning \nShipping to the USA')]],
   ['envío a Texas', [u('Hacen envío a Texas?')]],
   ['para mi casa aquí en Florida', [u('Es para mi casa aquí en Florida')]],
   ['"I\'m in USA" after U.S. or Cuba?', [s('¿Es para su van aquí en EE.UU. o para la de un familiar en Cuba?'), u("I'm in USA. Me parece muy pesado")]],
   ['a bare state after our question', [s('Dígame en qué estado de EE.UU. lo recibiría y le paso el link.'), u('Texas')]],
+  ['"para mi casa" after our question', [s(ASK), u('Para mi casa')]],
+  ['"es para mí" after our question', [s(ASK), u('es para mí')]],
   ['still U.S. two messages later', [u('Shipping to the USA'), s('ok'), u('Paseme modelos')]],
 ];
 for (const [n, h] of yes) check(`U.S. delivery: ${n}`, wantsUsDelivery(h));
@@ -47,6 +50,9 @@ const no: Array<[string, Parameters<typeof wantsUsDelivery>[0]]> = [
   ['U.S. buyer, family in Cuba', [u('Estoy en Florida, es para mi mamá en Cuba')]],
   ['U.S. first, Cuba later', [u('Shipping to the USA'), u('No, mejor para mi familia en Holguín')]],
   ['a Cuban province after our question', [s('¿Es para EE.UU. o para Cuba?'), u('Para Matanzas')]],
+  ['"para mi casa" without our question', [s('¡Hola!'), u('Para mi casa')]],
+  ['"para mi mamá" after our question', [s(ASK), u('Para mi mamá')]],
+  ['"para alguien en Cuba" after our question', [s(ASK), u('para alguien en Cuba')]],
   ['empty', []],
 ];
 for (const [n, h] of no) check(`not U.S. delivery: ${n}`, !wantsUsDelivery(h));
@@ -55,7 +61,7 @@ for (const [n, h] of no) check(`not U.S. delivery: ${n}`, !wantsUsDelivery(h));
 const real = 'Con gusto. Estas son las que tenemos (envío gratis en EE.UU.):\n\n🔋 *PECRON F1000LFP* — *$329.00 USD*\n👉 https://oiikon.com/product/pecron-f1000lfp-1500w\n\n⚡ *PECRON E1500LFP* — *$549.00 USD*\n👉 https://oiikon.com/product/pecron-e1500lfp\n\nDígame la marca de su cercador.';
 const held = oneStorePerReply(real, facts, us, false);
 check('unknown place + U.S. offer: no link of any store', held.action === 'held_links' && !/oiikon\.com/.test(held.text) && !held.text.includes('👉'), held);
-check('…prices stay and Sol asks for the state', held.text.includes('$329.00') && held.text.endsWith('Dígame en qué estado de EE.UU. lo recibiría y le paso el link.'), held.text);
+check('…prices stay and Sol asks U.S. or Cuba', held.text.includes('$329.00') && held.text.endsWith('Dígame si es para su casa en EE.UU. o para alguien en Cuba y le paso el link correcto.'), held.text);
 const kept = oneStorePerReply(real, facts, us, true);
 check('U.S. delivery: U.S. links untouched', kept.text === real, kept);
 const mixed = real.replace(/https:\/\/oiikon\.com\/product\/pecron-f1000lfp-1500w/, 'https://www.oiikon.com/cuba/pecron-f1000lfp');

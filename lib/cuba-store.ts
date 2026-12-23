@@ -555,6 +555,10 @@ const US_ANSWER_RE = new RegExp(String.raw`(?:^|[^a-z])(?:${US_PLACE}|${US_STATE
 /** Sol asked where the equipment would go (U.S. or Cuba, or which state). */
 const ASKED_WHERE_RE = /(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)[^?\n]*\b(?:cuba|estado|recib\w+)|\bcuba\b[^?\n]*(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)|qu[eé] estado|(?:which|what) (?:u\.s\. )?state/i;
 
+/** Short answers that only mean "the U.S." right after Sol asked U.S. or Cuba. */
+const ASKED_US_OR_CUBA_RE = /(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)[^?\n]*\bcuba\b|\bcuba\b[^?\n]*(?:ee\.?\s?uu|estados unidos|usa|u\.s\.)/i;
+const HOME_ANSWER_RE = /\b(?:mi\s+casa|para\s+m[ií](?![a-záéíóúñ])|aqu[ií]|my\s+(?:house|home)|for\s+me|here)\b|\bpara\s+m[ií]$/i;
+
 /**
  * True when the customer's LATEST word about the destination is a U.S.
  * address. Only then may a chat with Cuba context carry U.S.-store links
@@ -568,7 +572,7 @@ export function wantsUsDelivery(history: Array<{ role: string; content: string |
     const t = m.content ?? '';
     if (m.role !== 'user') { lastSol = t; continue; }
     if (CUBA_CONTEXT_RE.test(t)) us = false;
-    else if (US_DELIVERY_RE.test(t) || (ASKED_WHERE_RE.test(lastSol) && US_ANSWER_RE.test(t))) us = true;
+    else if (US_DELIVERY_RE.test(t) || (ASKED_WHERE_RE.test(lastSol) && US_ANSWER_RE.test(t)) || (ASKED_US_OR_CUBA_RE.test(lastSol) && HOME_ANSWER_RE.test(t.trim()))) us = true;
   }
   return us;
 }
@@ -598,7 +602,7 @@ export type UsProduct = { sku: string; slug?: string | null; price: number; sell
  *  - U.S. delivery stated by the customer: U.S. links stay, and a Cuba link
  *    next to a U.S. price becomes the U.S. link.
  *  - Not stated, but the reply is a U.S. offer: no link goes out; Sol asks for
- *    the state. Nothing related to Cuba can reach Stripe this way.
+ *    U.S. or Cuba. Nothing related to Cuba can reach Stripe this way.
  *  - Otherwise: Tienda Cuba links, with the Tienda Cuba price.
  */
 export function oneStorePerReply(
@@ -632,8 +636,8 @@ export function oneStorePerReply(
   const freeShipping = FREE_US_SHIPPING_RE.test(reply.replace(STORE_LINK_RE, ''));
   if (freeShipping && (usLinks.length > 0 || linkedUsPriced.length > 0)) {
     const ask = lang === 'en'
-      ? "Tell me which U.S. state it would ship to and I'll send you the link."
-      : 'Dígame en qué estado de EE.UU. lo recibiría y le paso el link.';
+      ? "Tell me if it's for your home in the USA or for someone in Cuba, and I'll send you the right link."
+      : 'Dígame si es para su casa en EE.UU. o para alguien en Cuba y le paso el link correcto.';
     const text = reply
       .split('\n')
       .map((line) => line.replace(STORE_LINK_RE, '').replace(/👉\s*$/u, '').trimEnd())
