@@ -77,11 +77,10 @@ export interface ValidateOptions {
   allowSkus?: string[];
 }
 
-/** Permanently discontinued models — NONE right now. Ed (2026-06-27) reversed
- * the earlier E1000/E1500/F1000 "no resupply" call: they're just temporarily
- * out of stock and DO restock. OOS protection comes from the catalog
- * in_stock=false rows below (notify-me flow, no pay-link), not a hard list. */
-const DISCONTINUED_SKUS: string[] = [];
+/** Discontinued models come from the live catalog (availability_status =
+ * 'discontinued'), never from a hard list: owner 2026-12-22, E1000LFP. */
+const isDiscontinuedRow = (p: AgentProduct) =>
+  (p as AgentProduct & { availability_status?: string | null }).availability_status === 'discontinued';
 
 /** Big fixed-system categories we drop-ship from suppliers. When OOS these are a
  * consultative SPECIAL ORDER (Sol sizes them, quotes an indicative price, routes
@@ -101,7 +100,7 @@ const PRODUCT_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/product\//i;
  * than a pitch — those paragraphs are allowed to name an OOS SKU (and even
  * its price) while telling the customer it isn't available. es/en/fr/ht. */
 const DISCLOSURE_RE =
-  /agotado|out of stock|sold out|sin stock|no disponible|not available|restock|regresa|vuelve|back in stock|épuisé|en rupture|fini|pa disponib/i;
+  /agotado|descontinuad|discontinu|out of stock|sold out|sin stock|no disponible|not available|restock|regresa|vuelve|back in stock|épuisé|en rupture|fini|pa disponib/i;
 
 /** Concrete day-count adjacent to delivery wording (either order), within
  * the same sentence-ish span. Deliberately narrow: runtime claims like
@@ -163,9 +162,9 @@ export function validateSolReply(
     // categories (big fixed systems) are EXEMPT when OOS — those are a consultative
     // special order, not a blocked pitch (see SPECIAL_ORDER_CATEGORIES). Discontinued
     // SKUs are blocked unconditionally regardless of category.
-    const oosSkus = new Set<string>(DISCONTINUED_SKUS.map((s) => s.toUpperCase()));
+    const oosSkus = new Set<string>();
     for (const p of catalog) {
-      if (p && p.in_stock === false && p.sku && !SPECIAL_ORDER_CATEGORIES.has(p.category)) {
+      if (p && p.in_stock === false && p.sku && (isDiscontinuedRow(p) || !SPECIAL_ORDER_CATEGORIES.has(p.category))) {
         oosSkus.add(p.sku.toUpperCase());
       }
     }

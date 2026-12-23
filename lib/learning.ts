@@ -286,16 +286,35 @@ function cleanJsonText(text: string): string {
  * per cron run and passed to every reviewInteraction() call. Returns null
  * on any failure so the review still runs (just without price grading).
  */
+export function stockLabel(inStock: boolean | null, status: string | null | undefined): string {
+  if (inStock !== false) return '';
+  if (status === 'discontinued') return ' · DESCONTINUADO (no regresa)';
+  if (status === 'pre_order') return ' · PREORDEN (sí se vende, sin fecha prometida)';
+  return ' · AGOTADO';
+}
+
+// A Cuba chat can turn into a U.S. sale. The coach only had the Cuba rules
+// there, so on 2026-12-22 it called the real free shipping "invented" and
+// proposed ending the chat (owner rejected it on 2026-12-23).
+export const US_BUYER_IN_CUBA_CHAT = `SI EL CLIENTE QUIERE RECIBIR EL EQUIPO EN EE.UU. (lo dice, da un estado o una dirección de EE.UU., o escribe "Shipping to the USA"): desde ese mensaje valen las reglas de la tienda normal de EE.UU. y NO las de la Tienda Cuba.
+• Es CORRECTO, nunca "inventado": envío gratis a los 48 estados contiguos, 30 días para devolver, los precios del catálogo de EE.UU. y sus formas de pago.
+• La venta sigue en este mismo chat: Sol ayuda a elegir el equipo. NO propongas mandarlo solo a la página web ni terminar la conversación.
+• El panel Waaree de la Tienda Cuba no se envía a EE.UU.; decirlo es correcto.`;
+
 export async function loadReviewGroundTruth(): Promise<string | null> {
   try {
     const sb = createServiceClient();
-    const [catRes, codeRes] = await Promise.all([
+    const [catRes, codeRes, statusRes] = await Promise.all([
       sb
         .from('agent_product_catalog')
         .select('sku, name, sell_price, original_price, in_stock')
         .order('sku'),
       sb.from('discount_codes').select('code, discount_type, discount_value, is_active'),
+      sb.from('products').select('sku, availability_status'),
     ]);
+    const statusBySku = new Map(
+      ((statusRes.data ?? []) as Array<{ sku: string; availability_status: string | null }>).map((r) => [r.sku, r.availability_status])
+    );
     const products = (catRes.data ?? []) as Array<{
       sku: string;
       name: string | null;
@@ -317,7 +336,7 @@ export async function loadReviewGroundTruth(): Promise<string | null> {
         const sell = Number(p.sell_price);
         const orig = Number(p.original_price);
         const before = orig > sell ? ` (antes $${orig})` : '';
-        return `- ${p.sku}: $${sell}${before}${p.in_stock === false ? ' · AGOTADO' : ''}`;
+        return `- ${p.sku}: $${sell}${before}${stockLabel(p.in_stock, statusBySku.get(p.sku))}`;
       });
     const codeLines = codes
       .filter((c) => c.code)
@@ -391,7 +410,7 @@ export async function reviewInteraction(
 REGLAS VIGENTES DE SOL EN ESTE CHAT (son la única vara de medir; mandan sobre cualquier criterio general de abajo):
 <reglas>
 ${SOL_STYLE_RULES}
-${cubaRules || 'Este chat es de la tienda de EE.UU.'}
+${cubaRules ? `${cubaRules}\n\n${US_BUYER_IN_CUBA_CHAT}` : 'Este chat es de la tienda de EE.UU.'}
 </reglas>
 Lo que estas reglas permiten o piden es CORRECTO y NUNCA baja la nota${isCuba ? ': en la PRIMERA respuesta a quien llega por un anuncio, presentarse como la asistente virtual y decir el producto anunciado con su precio y las provincias de entrega; dar el precio, la zona, el plazo y el costo de entrega de la Tienda Cuba, pedir el municipio como frase, y cerrar la PRIMERA respuesta con la pregunta permitida' : ': cerrar la PRIMERA respuesta con la pregunta corta permitida'}. Si una regla es más nueva que la conversación y ya corrige la falla, NO propongas ese aprendizaje: ya está resuelto.
 
@@ -548,6 +567,7 @@ REGLAS VIGENTES DE SOL:
 <reglas>
 ${SOL_STYLE_RULES}
 ${args.cubaRules}
+${US_BUYER_IN_CUBA_CHAT}
 </reglas>
 
 APRENDIZAJES ANTERIORES (activos, rechazados o retirados; no los repitas ni con otras palabras):

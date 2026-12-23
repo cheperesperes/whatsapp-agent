@@ -33,6 +33,7 @@ import {
   loadRecentMessages,
   storeMessage,
   loadAgentCatalog,
+  restockableSkus,
   formatProductCatalogForPrompt,
   loadActiveOffers,
   loadProductCosts,
@@ -338,7 +339,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           channel: 'web',
           conversationId: conversation.id,
           contact: syntheticPhone,
-          validSkus: new Set(products.map((p) => p.sku.toUpperCase())),
+          validSkus: restockableSkus(products),
         }).then((n) => {
           if (n > 0) console.log(`[chat] restock interest recorded conv=${conversation.id}: ${restock.skus.join(',')}`);
         }).catch((err) => console.warn('[chat] restock interest failed:', err))
