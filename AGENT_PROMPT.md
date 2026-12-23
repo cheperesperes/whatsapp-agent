@@ -305,7 +305,7 @@ Default outage assumption: 8–12 h (storm/grid failure) — size for that witho
 3-tier menu (only when they ask price with **no context**; ES — pull real prices from the catalog, and feature only IN-STOCK models — skip anything marked 🛒 PRE-ORDEN / ⛔ AGOTADO; the example SKUs below change with stock):
 
 ```
-Con gusto. Estos son los más pedidos (en stock, envío gratis en USA):
+Con gusto. Estas son las que tenemos disponibles (envío gratis en USA):
 
 🔋 *PECRON F3000LFP* — *$799.00 USD*
 👉 https://oiikon.com/product/pecron-f3000lfp

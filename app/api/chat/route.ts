@@ -34,6 +34,7 @@ import {
   storeMessage,
   loadAgentCatalog,
   restockableSkus,
+  usProductsFor,
   formatProductCatalogForPrompt,
   loadActiveOffers,
   loadProductCosts,
@@ -77,7 +78,8 @@ import {
   isCubaContext,
   loadCubaStoreFacts,
   formatCubaStoreBlock,
-  cubaSafeLinks,
+  oneStorePerReply,
+  wantsUsDelivery,
   stripWhatsAppForCuba,
   cubaSellableSkus,
   enforceCubaBusinessRule,
@@ -362,8 +364,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // cancelled when the request is a business/resale decline.
     let handoffReason = rawHandoffReason;
     if (cubaActive) {
-      const links = cubaSafeLinks(rawCleanText, cubaFacts);
-      if (links.rewritten > 0) console.warn(`[chat][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
+      const links = oneStorePerReply(rawCleanText, cubaFacts, usProductsFor(products), wantsUsDelivery(history), detectedLang === 'en' ? 'en' : 'es');
+      if (links.action !== 'none') console.warn(`[chat][cuba] conv=${conversation.id} one store per reply: ${links.action}`);
       // Owner 2026-12-17: a Tienda Cuba hand-off on the website alerts the
       // operator and gives the customer (561) 698-8477 on WhatsApp. Only the
       // hand-off reply may carry it; any other WhatsApp/phone mention is cut.

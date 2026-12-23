@@ -15,6 +15,7 @@ import {
   getConversationByPhone,
   loadAgentCatalog,
   restockableSkus,
+  usProductsFor,
   formatProductCatalogForPrompt,
   loadActiveOffers,
   loadProductCosts,
@@ -103,7 +104,8 @@ import {
   formatCubaArrivalDirective,
   loadCubaStoreFacts,
   formatCubaStoreBlock,
-  cubaSafeLinks,
+  oneStorePerReply,
+  wantsUsDelivery,
   cubaSellableSkus,
   enforceCubaBusinessRule,
   stripInCubaStockClaims,
@@ -1202,8 +1204,8 @@ async function processWebhookLocked(
 
     // ── Tienda Cuba guards (same as the website chat, minus the WhatsApp strip) ──
     if (cubaActive) {
-      const links = cubaSafeLinks(cleanMessage, cubaFacts);
-      if (links.rewritten > 0) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} rewrote ${links.rewritten} /product/ link(s) to Tienda Cuba`);
+      const links = oneStorePerReply(cleanMessage, cubaFacts, usProductsFor(products), wantsUsDelivery(history), 'es');
+      if (links.action !== 'none') console.warn(`[WEBHOOK][cuba] conv=${conversation.id} one store per reply: ${links.action}`);
       cleanMessage = links.text;
       const stock = stripInCubaStockClaims(cleanMessage);
       if (stock.removed) console.warn(`[WEBHOOK][cuba] conv=${conversation.id} removed "ya está en Cuba" phrasing`);

@@ -39,6 +39,7 @@ export type ViolationRule =
   | 'fake_payment_link'
   | 'residual_marker'
   | 'delivery_promise'
+  | 'free_equipment'
   | 'turn1_price_held';
 
 export interface ReplyViolation {
@@ -106,6 +107,10 @@ const PRODUCT_LINK_RE = /https?:\/\/(?:www\.)?oiikon\.com\/product\//i;
  * its price) while telling the customer it isn't available. es/en/fr/ht. */
 const DISCLOSURE_RE =
   /agotado|descontinuad|discontinu|out of stock|sold out|sin stock|no disponible|not available|restock|regresa|vuelve|back in stock|épuisé|en rupture|fini|pa disponib/i;
+
+/** "(el) equipo gratis", "la estación gratis"… not after "no"/"ni"/"sin". */
+const FREE_EQUIPMENT_RE =
+  /(?<!\b(?:no|ni|sin)\s(?:\S+\s){0,3})\b(equipos?|estaci[oó]n(?:es)?|plantas?(?:\s+el[eé]ctricas?)?|panel(?:es)?(?:\s+solar(?:es)?)?|generador(?:es)?)\s+gratis\b/gi;
 
 /** Concrete day-count adjacent to delivery wording (either order), within
  * the same sentence-ish span. Deliberately narrow: runtime claims like
@@ -221,6 +226,16 @@ export function validateSolReply(
           .replace(/\s*👉?\s*https?:\/\/(?:www\.)?oiikon\.com\/product\/\S+/gi, '')
           .trim();
         if (!text) text = FALLBACK_LINE[lang];
+      }
+    }
+
+    // 6. "le dejamos el equipo gratis" (real chat 2026-12-23): only the SHIPPING
+    // is free. A raffle prize and a denial ("no hay equipo gratis") stay.
+    if (!/sorteo|rifa/i.test(text)) {
+      const fixed = text.replace(FREE_EQUIPMENT_RE, '$1 con envío gratis');
+      if (fixed !== text) {
+        violations.push({ rule: 'free_equipment', detail: 'equipment called free — changed to free shipping' });
+        text = fixed;
       }
     }
 

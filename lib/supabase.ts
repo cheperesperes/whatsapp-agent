@@ -645,6 +645,20 @@ export function isDiscontinued(p: AgentProduct): boolean {
   return (p as AgentProduct & { availability_status?: string | null }).availability_status === 'discontinued';
 }
 
+/** U.S. price and link of each product, as Sol sees them in the catalog. Pure. */
+export function usProductsFor(products: AgentProduct[]): Array<{ sku: string; slug: string | null; price: number; sellable: boolean }> {
+  return products.map((p) => {
+    const x = p as AgentProduct & { slug?: string | null; availability_status?: string | null };
+    const discount = Math.max(0, Math.min(50, p.discount_percentage ?? 0));
+    return {
+      sku: p.sku,
+      slug: x.slug ?? null,
+      price: Math.round(Number(p.sell_price) * (1 - discount / 100) * 100) / 100,
+      sellable: p.in_stock || x.availability_status === 'pre_order',
+    };
+  });
+}
+
 /** SKUs a customer can be put on the back-in-stock list for: never a discontinued one. Pure. */
 export function restockableSkus(products: AgentProduct[]): Set<string> {
   return new Set(products.filter((p) => !isDiscontinued(p)).map((p) => p.sku.toUpperCase()));
