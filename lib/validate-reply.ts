@@ -81,6 +81,11 @@ export interface ValidateOptions {
  * 'discontinued'), never from a hard list: owner 2026-12-22, E1000LFP. */
 const isDiscontinuedRow = (p: AgentProduct) =>
   (p as AgentProduct & { availability_status?: string | null }).availability_status === 'discontinued';
+/** Pre-order models are for sale (price + product link), so they are not an
+ * out-of-stock pitch. Found 2026-12-23: "do you have the F3000LFP?" was erased
+ * and answered with "let me check availability". */
+const isPreOrderRow = (p: AgentProduct) =>
+  (p as AgentProduct & { availability_status?: string | null }).availability_status === 'pre_order';
 
 /** Big fixed-system categories we drop-ship from suppliers. When OOS these are a
  * consultative SPECIAL ORDER (Sol sizes them, quotes an indicative price, routes
@@ -164,7 +169,7 @@ export function validateSolReply(
     // SKUs are blocked unconditionally regardless of category.
     const oosSkus = new Set<string>();
     for (const p of catalog) {
-      if (p && p.in_stock === false && p.sku && (isDiscontinuedRow(p) || !SPECIAL_ORDER_CATEGORIES.has(p.category))) {
+      if (p && p.in_stock === false && p.sku && !isPreOrderRow(p) && (isDiscontinuedRow(p) || !SPECIAL_ORDER_CATEGORIES.has(p.category))) {
         oosSkus.add(p.sku.toUpperCase());
       }
     }

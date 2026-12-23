@@ -849,7 +849,7 @@ export function formatProductCatalogForPrompt(products: AgentProduct[]): string 
         : isDiscontinued(p)
           ? ' 🚫 DESCONTINUADO — ya no se vende y NO va a regresar. No lo ofrezcas ni des link. Si preguntan por él, dilo claro ("ese modelo está descontinuado") y nombra el equipo EN STOCK más parecido. NUNCA digas "agotado", "agotado por ahora" ni "regresa", y NO ofrezcas avisar cuando vuelva.'
           : isPreOrder
-          ? ` 🛒 PRE-ORDEN — disponible por reserva; se envía apenas regrese al stock. Preséntalo con normalidad y DA el link del producto (el cliente reserva pagando en el checkout seguro; reembolso completo en cualquier momento antes de que se envíe).${preOrderDateRule} NO es "agotado".`
+          ? ` 🛒 PRE-ORDEN — disponible por reserva; se envía apenas regrese al stock. Preséntalo con normalidad, di SIEMPRE que es preorden al recomendarlo o dar su precio, y DA el link del producto (el cliente reserva pagando en el checkout seguro; reembolso completo en cualquier momento antes de que se envíe).${preOrderDateRule} NO es "agotado".`
           : SPECIAL_ORDER_CATEGORIES.has(p.category)
             ? ' 🔧 POR ENCARGO (no en stock) — puedes asesorarlo y dimensionarlo con normalidad; es un pedido especial que traemos del proveedor. NO des link de pago ni prometas fecha exacta de entrega. Captura la necesidad (carga, ciudad, uso) y escala con [HANDOFF: pedido por encargo — SKU + necesidad] para que el especialista cotice (tiempo + flete) y gestione el anticipo.'
             : ' ⛔ AGOTADO TEMPORALMENTE — no lo vendas ni des link de pago; informa con honestidad, ofrece la alternativa en stock más cercana y pregunta si quiere que le avisemos cuando regrese';

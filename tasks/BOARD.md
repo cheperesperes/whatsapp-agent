@@ -22,7 +22,7 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol: discontinued products, pre-orders, 12-volt equipment, and U.S. buyers in a Cuba chat** (owner 2026-12-23: "yes"). Discontinued models are called discontinued and get no restock notice; the F3000LFP is no longer described as in stock; Sol asks for the model instead of "110 or 220?" for 12 V equipment; the coach stops calling free U.S. shipping invented. (PR pending owner OK)
+- [ ] **Sol: discontinued products, pre-orders, 12-volt equipment, and U.S. buyers in a Cuba chat** (owner 2026-12-23: "yes"). Answers about pre-order models are no longer erased by the reply check. Discontinued models are called discontinued and get no restock notice; the F3000LFP is no longer described as in stock; Sol asks for the model instead of "110 or 220?" for 12 V equipment; the coach stops calling free U.S. shipping invented. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 

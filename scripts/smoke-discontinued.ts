@@ -37,6 +37,12 @@ for (const t of ['La E1000LFP está descontinuada; costaba $399.', 'The E1000LFP
   check(`honest answer kept: ${t}`, validateSolReply(t, cat).text === t);
 }
 
+const pre = 'La F3000LFP está en preorden: $899.00.\n\nhttps://oiikon.com/product/energia-portatile3000lfp';
+const preOut = validateSolReply(pre, [mk('F3000LFP', 'pre_order')]);
+check('pre-order answer with price and link is not erased', preOut.text === pre && preOut.blockedSkus.length === 0);
+check('sold-out pitch is still dropped', validateSolReply('La A1500 cuesta $399.', [mk('A1500', 'out_of_stock')]).blockedSkus.includes('A1500'));
+check('catalog: pre-order must be said', late.includes('di SIEMPRE que es preorden'));
+
 check('coach: labels', stockLabel(false, 'pre_order').includes('PREORDEN') && stockLabel(false, 'discontinued').includes('DESCONTINUADO') && stockLabel(false, 'out_of_stock') === ' · AGOTADO' && stockLabel(true, 'in_stock') === '');
 check('coach: free U.S. shipping is a real rule', US_BUYER_IN_CUBA_CHAT.includes('envío gratis a los 48 estados'));
 const coach = readFileSync('lib/learning.ts', 'utf8');
