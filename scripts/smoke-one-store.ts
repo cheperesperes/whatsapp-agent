@@ -91,5 +91,6 @@ for (const r of ['app/api/webhook/route.ts', 'app/api/chat/route.ts']) {
 const prompt = readFileSync('AGENT_PROMPT.md', 'utf8');
 check('the menu no longer says "los más pedidos"', !prompt.includes('Estos son los más pedidos'));
 check('style rules: no rankings, one store, free = shipping', ['SIN RANKINGS', 'UNA SOLA TIENDA', 'GRATIS ES SOLO'].every((x) => SOL_STYLE_RULES.includes(x)));
+check('Cuba ad: the price is in the first reply (chat …3409)', !SOL_STYLE_RULES.includes('antes de dar precios') && SOL_STYLE_RULES.includes('desde la primera respuesta') && readFileSync('lib/cuba-store.ts', 'utf8').includes('SIEMPRE con su precio en dólares'));
 console.log(fails === 0 ? '\nall passed' : `\n${fails} FAILED`);
 process.exit(fails === 0 ? 0 : 1);
