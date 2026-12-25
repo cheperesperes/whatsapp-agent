@@ -22,12 +22,13 @@ day-to-day tracker that points at those when needed.
 ## 🔵 In progress
 
 <!-- Move a card here when you start it. Try to keep this short. -->
-- [ ] **Sol: the price is always in the first reply of a Cuba-ad chat** (2026-12-23: after #428 one reply left the $115 out). (PR pending owner OK)
+- [ ] **Store closed switch** (owner 2026-12-24: "we no longer do business"): site_settings `store_closed` = true → Sol sells nothing (fixed text, existing orders go to the owner), sales/publishing jobs stop, the database refuses new orders (`docs/store-closed.sql`). Off until the owner says go. (PR pending owner OK)
 - [ ] **Sol upgrade, part B — Tienda Cuba on WhatsApp** (owner 2026-12-17: same rules as the web chat; hand-off to the owner allowed). Staged: only test chats until `CUBA_WHATSAPP_ENABLED=true`. (PR pending owner OK)
 - [x] Set up daily task organization — board + daily log + summary script (this change).
 
 ## 🟢 Done
 
+- [x] **Sol: the price is always in the first reply of a Cuba-ad chat** — 2026-12-23 (#429)
 <!-- Move finished cards here, newest first. Date them. -->
 - 2026-12-23 — **Sol: one store per message, "free" means shipping only, no invented rankings** (owner 2026-12-23: "yes"; real chat: U.S. prices went out with Tienda Cuba links). U.S. links go out only when the customer says the equipment goes to a U.S. address. (#428)
 - 2026-12-23 — **Sol: discontinued products, pre-orders, 12-volt equipment, and U.S. buyers in a Cuba chat** (owner 2026-12-23: "yes"). Answers about pre-order models are no longer erased by the reply check. Discontinued models are called discontinued and get no restock notice; the F3000LFP is no longer described as in stock; Sol asks for the model instead of "110 or 220?" for 12 V equipment; the coach stops calling free U.S. shipping invented. (#427)

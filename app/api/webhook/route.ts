@@ -1,3 +1,4 @@
+import { isStoreClosed, storeClosedReply, wasToldClosed, STORE_CLOSED_REASON } from '@/lib/store-closed';
 import { NextRequest, NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { getLearnedBehaviorsBlock } from '@/lib/learning';
@@ -609,6 +610,26 @@ async function processWebhookLocked(
       }
       return;
     }
+  }
+
+  // ── Store closed (owner 2026-12-24): fixed answer, no AI, no selling ──
+  if (await isStoreClosed()) {
+    const [history, profile] = await Promise.all([
+      loadRecentMessages(conversation.id, 20),
+      loadCustomerProfile(senderPhone).catch(() => null),
+    ]);
+    const lang = detectLanguageFromHistory(
+      history.filter((m) => m.role === 'user').slice(-5).map((m) => m.content),
+      profile?.language,
+    );
+    const closed = storeClosedReply({ text: messageText, lang, toldBefore: wasToldClosed(history), channel: 'whatsapp' });
+    await sendReplyForParsed(parsed, closed.reply);
+    await storeMessage(conversation.id, 'assistant', closed.reply, closed.existingOrder);
+    if (closed.existingOrder) {
+      await escalateConversation(conversation.id, STORE_CLOSED_REASON, messageText);
+      await sendHandoffAlert(OPERATOR_PHONE, senderPhone, 'Tienda cerrada: cliente con un pedido ya hecho', messageText);
+    }
+    return;
   }
 
   // ── AI mode: generate Sol response ─────────────────────

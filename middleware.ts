@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { isClosedJob, isStoreClosed } from '@/lib/store-closed';
 
 const PUBLIC_PATHS = [
   '/login',
@@ -20,6 +21,11 @@ const PUBLIC_PATHS = [
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Store closed (owner 2026-12-24): selling, follow-up and publishing jobs stop.
+  if (isClosedJob(pathname) && (await isStoreClosed())) {
+    return NextResponse.json({ ok: true, skipped: 'store_closed' });
+  }
 
   // Allow public paths through without auth check
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {

@@ -10,6 +10,7 @@
 // widget bypasses Meta entirely — Cuban visitors who reach oiikon.com
 // can chat with Sol directly, no phone number required.
 
+import { isStoreClosed, storeClosedReply, wasToldClosed, STORE_CLOSED_REASON } from '@/lib/store-closed';
 import { NextRequest, NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { getLearnedBehaviorsBlock } from '@/lib/learning';
@@ -186,6 +187,37 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (err) {
     console.error('[chat] storeMessage user FAILED:', err);
     return jsonWithCors(request, { error: 'persist_failed' }, { status: 500 });
+  }
+
+  // ── Store closed (owner 2026-12-24): fixed answer, no AI, no selling ──
+  if (await isStoreClosed()) {
+    const history = await loadRecentMessages(conversation.id, 20);
+    const lang = resolveLanguage(
+      history.filter((m) => m.role === 'user').slice(-5).map((m) => m.content),
+      undefined,
+      browserLang,
+    ).code;
+    const closed = storeClosedReply({ text: message, lang, toldBefore: wasToldClosed(history), channel: 'web' });
+    await storeMessage(conversation.id, 'assistant', closed.reply, closed.existingOrder);
+    if (closed.existingOrder && !conversation.escalated) {
+      waitUntil(
+        (async () => {
+          await escalateConversation(conversation.id, STORE_CLOSED_REASON, message);
+          await sendWebHandoffAlert(OPERATOR_PHONE, {
+            sessionId,
+            displayName: body.displayName ?? null,
+            reason: 'Tienda cerrada: cliente con un pedido ya hecho',
+            lastCustomerMessage: message,
+            conversationId: conversation.id,
+          });
+        })().catch((err) => console.error('[chat] store-closed alert failed:', err)),
+      );
+    }
+    return jsonWithCors(request, {
+      reply: closed.reply,
+      images: [],
+      handoff: closed.existingOrder ? STORE_CLOSED_REASON : null,
+    });
   }
 
   try {
